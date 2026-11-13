@@ -12,6 +12,12 @@ enum Difficulty {
     HARD
 }
 
+enum QuestionDatabaseName {
+    HOSPITAL_DB
+    UNIVERSITY_DB
+    ECOMMERCE_DB
+}
+
 enum SubmissionStatus {
     PENDING
     ACCEPTED
