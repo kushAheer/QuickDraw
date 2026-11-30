@@ -1,18 +1,20 @@
-import { practiceDatabasePool } from "./connection_manager.js";
+import { getPracticeDatabasePool } from "./connection_manager.js";
 
 
 // Executes a SQL query on the specified (Practice) database and returns the result.
-const executeQuery = async (databaseName, query, params = []) => {
-    const pool = practiceDatabasePool[databaseName];
-    
-    if (!pool) {
-        throw new Error(`Database pool for ${databaseName} not found.`);
-    }
+const DEFAULT_TIMEOUT_MS = 5_000;
 
+const executeQuery = async (
+    databaseName,
+    query,
+    params = [],
+    { getPool = getPracticeDatabasePool, timeoutMs = DEFAULT_TIMEOUT_MS } = {},
+) => {
+    const pool = getPool(databaseName);
     const result = await pool.query({
         text: query,
         values: params,
-        query_timeout: 5000, // Set a timeout of 5 seconds
+        query_timeout: timeoutMs,
     });
 
     return {
