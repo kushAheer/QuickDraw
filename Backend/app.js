@@ -1,19 +1,29 @@
 import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import sqlEngineRoutes from "./routes/sql_engine.routes.js";
-
+import questionRoutes from "./routes/question.routes.js";
+import authRoutes from "./routes/auth.routes.js";
 
 dotenv.config();
 
 const app = express();
 
-app.use(cors());
+app.use(
+	cors({
+		origin: process.env.CLIENT_URL ?? "http://localhost:5173",
+		credentials: true,
+	}),
+);
 app.use(express.json());
+app.use(cookieParser());
+app.use("/api/auth", authRoutes);
 app.use("/api/sql", sqlEngineRoutes);
+app.use("/api/questions", questionRoutes);
 
 app.get("/", async (req, res) => {
-    res.send("Hello World!");
+	res.send("Hello World!");
 });
 
 export default app;
