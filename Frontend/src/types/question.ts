@@ -1,0 +1,103 @@
+export type Difficulty = "Easy" | "Medium" | "Hard";
+
+export type SchemaColumn = {
+	name: string;
+	type: string;
+	key?: "pk" | "fk";
+};
+
+export type SchemaTable = {
+	name: string;
+	rows?: string;
+	columns: SchemaColumn[];
+};
+
+export type SolveQuestion = {
+	number: string;
+	topic: string;
+	title: string;
+	difficulty: Difficulty;
+	description: string;
+	minutes?: number;
+	database: string;
+	timeLimit: number;
+	tables: SchemaTable[];
+	hints: string[];
+	starterQuery: string;
+	expected: {
+		columns: string[];
+		rows: string[][];
+		note: string;
+	};
+	/** True while the panel shows the built-in sample instead of a stored question. */
+	sample?: boolean;
+};
+
+export type PracticeDatabaseId = 1 | 2 | 3 | 4;
+
+export type QuestionDifficulty = "EASY" | "MEDIUM" | "HARD";
+
+export type EvaluationType = "ORDERED" | "UNORDERED";
+
+export type CreateQuestionPayload = {
+	practice_database_id: PracticeDatabaseId;
+	title: string;
+	slug: string;
+	description: string;
+	difficulty: QuestionDifficulty;
+	explanation: string;
+	hints: string;
+	reference_query: string;
+	evaluation_type: EvaluationType;
+	expected_columns: string;
+	time_limit_ms: number;
+	memory_limit_ms: number;
+	rating?: number;
+};
+
+export type CreatedQuestion = {
+	id: number;
+	practice_database_id: number;
+	title: string;
+	slug: string;
+};
+
+export type CreateQuestionResponse = {
+	message: string;
+	question: CreatedQuestion;
+};
+
+export type QuestionListItem = {
+	id: number;
+	title: string;
+	slug: string;
+	difficulty: QuestionDifficulty;
+	rating: number;
+	practice_database_id: number;
+};
+
+export type QuestionDetail = QuestionListItem & {
+	description: string;
+	explanation: string;
+	hints: string;
+	evaluation_type: EvaluationType;
+	expected_columns: string;
+	time_limit_ms: number;
+	memory_limit_ms: number;
+};
+
+export type QuestionListResponse = {
+	questions: QuestionListItem[];
+};
+
+export type QuestionResponse = {
+	question: QuestionDetail;
+};
+
+export type QueryOutcome = {
+	status: string;
+	result?: unknown;
+	executionTimeMs?: number;
+	message?: string;
+	error?: string;
+};

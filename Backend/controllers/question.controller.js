@@ -1,12 +1,13 @@
-import { evaluateSubmission, runQuery } from "../sql_engine/index.js";
+import {
+	QuestionServiceError,
+	SUPPORTED_DIFFICULTIES,
+	SUPPORTED_EVALUATION_TYPES,
+	createQuestionService,
+	toPracticeDatabaseName,
+} from "../services/question.service.js";
+import { isNonEmptyString } from "../utils/auth.utils.js";
 
-const DATABASE_NAMES = Object.freeze({
-	1: "hospital",
-	2: "ecommerce",
-	3: "company",
-	4: "university",
-});
-const requiredQuestionFields = [
+const REQUIRED_QUESTION_FIELDS = Object.freeze([
 	"practice_database_id",
 	"title",
 	"slug",
@@ -19,205 +20,169 @@ const requiredQuestionFields = [
 	"expected_columns",
 	"time_limit_ms",
 	"memory_limit_ms",
-];
-const asPositiveInteger = (value) => Number.isInteger(value) && value > 0;
+]);
+const REQUIRED_STRING_FIELDS = Object.freeze([
+	"title",
+	"slug",
+	"description",
+	"explanation",
+	"hints",
+	"reference_query",
+]);
 
-const databaseNameFor = (question) =>
-	DATABASE_NAMES[question.practice_database_id];
+const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
+const isMissing = (value) => value === undefined || value === null || value === "";
 
-const sendUnexpectedError = (res, error) =>
-	res.status(500).json({
-		message: "Unable to process the question request",
-		error: error.message,
-	});
-
-let defaultPrismaClient;
-const getDefaultPrismaClient = async () => {
-	if (!defaultPrismaClient) {
-		({ default: defaultPrismaClient } = await import("../config/db.js"));
-	}
-	return defaultPrismaClient;
-};
+const normalizeSlug = (slug) => String(slug ?? "").trim().toLowerCase();
+const normalizeColumnList = (columns) =>
+	Array.isArray(columns) ? columns.map(String).join(",") : columns;
 
 export const createQuestionController = ({
+	questionService,
 	prismaClient,
-	executeQuery = runQuery,
-	evaluateQuery = evaluateSubmission,
 } = {}) => {
+	const service =
+		questionService ?? createQuestionService({ prismaClient });
+
+	const unexpectedError = (res) =>
+		res
+			.status(500)
+			.json({ message: "Unable to process the question request" });
+
+	const failedRequest = (res, error) => {
+		if (error instanceof QuestionServiceError)
+			return res
+				.status(error.status)
+				.json({ message: error.message, ...error.details });
+		if (error?.code === "P2002")
+			return res.status(409).json({
+				message: "A question with this slug already exists",
+			});
+		return unexpectedError(res);
+	};
+
 	const createQuestion = async (req, res) => {
 		const body = req.body ?? {};
-		const missingFields = requiredQuestionFields.filter(
-			(field) => body[field] === undefined || body[field] === "",
+		const missingFields = REQUIRED_QUESTION_FIELDS.filter((field) =>
+			isMissing(body[field]),
 		);
 		if (missingFields.length)
 			return res.status(400).json({
 				message: "Missing required fields",
 				fields: missingFields,
 			});
-		if (!databaseNameFor(body))
+		if (
+			!isPositiveInteger(body.practice_database_id) ||
+			!toPracticeDatabaseName(body.practice_database_id)
+		)
 			return res
 				.status(400)
 				.json({ message: "Unsupported practice_database_id" });
+		if (!REQUIRED_STRING_FIELDS.every((field) => isNonEmptyString(body[field])))
+			return res.status(400).json({
+				message: `${REQUIRED_STRING_FIELDS.join(", ")} must be non-empty strings`,
+			});
+		if (!SUPPORTED_DIFFICULTIES.includes(body.difficulty))
+			return res.status(400).json({
+				message: `difficulty must be one of ${SUPPORTED_DIFFICULTIES.join(", ")}`,
+			});
+		if (!SUPPORTED_EVALUATION_TYPES.includes(body.evaluation_type))
+			return res.status(400).json({
+				message: `evaluation_type must be one of ${SUPPORTED_EVALUATION_TYPES.join(", ")}`,
+			});
 		if (
-			!asPositiveInteger(body.time_limit_ms) ||
-			!asPositiveInteger(body.memory_limit_ms)
+			!isPositiveInteger(body.time_limit_ms) ||
+			!isPositiveInteger(body.memory_limit_ms)
 		)
 			return res.status(400).json({
 				message:
 					"time_limit_ms and memory_limit_ms must be positive integers",
 			});
+		if (
+			body.rating !== undefined &&
+			(!Number.isInteger(body.rating) || body.rating < 0)
+		)
+			return res
+				.status(400)
+				.json({ message: "rating must be a non-negative integer" });
+
+		const expectedColumns = normalizeColumnList(body.expected_columns);
+		if (!isNonEmptyString(expectedColumns))
+			return res
+				.status(400)
+				.json({ message: "expected_columns must not be empty" });
 
 		try {
-			const db = prismaClient ?? (await getDefaultPrismaClient());
-			// A question cannot be published unless its reference answer works on its practice database.
-			const verification = await executeQuery({
-				databaseName: databaseNameFor(body),
-				query: body.reference_query,
-				timeoutMs: body.time_limit_ms,
-			});
-			if (verification.status !== "SUCCESS")
-				return res.status(400).json({
-					message: "reference_query could not be verified",
-					verification: {
-						status: verification.status,
-						message: verification.message,
-					},
-				});
-
-			const question = await db.Questions.create({
-				data: {
-					practice_database_id: body.practice_database_id,
-					title: body.title.trim(),
-					slug: body.slug.trim().toLowerCase(),
-					description: body.description,
-					difficulty: body.difficulty,
-					explanation: body.explanation,
-					hints: body.hints,
-					rating: body.rating ?? 0,
-					reference_query: body.reference_query,
-					evaluation_type: body.evaluation_type,
-					expected_columns: body.expected_columns,
-					time_limit_ms: body.time_limit_ms,
-					memory_limit_ms: body.memory_limit_ms,
-				},
+			const question = await service.createQuestion({
+				practice_database_id: body.practice_database_id,
+				title: body.title.trim(),
+				slug: normalizeSlug(body.slug),
+				description: body.description,
+				difficulty: body.difficulty,
+				explanation: body.explanation,
+				hints: body.hints,
+				rating: body.rating ?? 0,
+				reference_query: body.reference_query,
+				evaluation_type: body.evaluation_type,
+				expected_columns: expectedColumns,
+				time_limit_ms: body.time_limit_ms,
+				memory_limit_ms: body.memory_limit_ms,
 			});
 			return res
 				.status(201)
 				.json({ message: "Question created successfully", question });
 		} catch (error) {
-			if (error?.code === "P2002")
-				return res.status(409).json({
-					message: "A question with this slug already exists",
-				});
-			return sendUnexpectedError(res, error);
+			return failedRequest(res, error);
 		}
 	};
 
 	const getQuestions = async (_req, res) => {
 		try {
-			const db = prismaClient ?? (await getDefaultPrismaClient());
-			const questions = await db.Questions.findMany({
-				select: {
-					id: true,
-					title: true,
-					slug: true,
-					difficulty: true,
-					rating: true,
-					practice_database_id: true,
-				},
-				orderBy: { createdAt: "desc" },
-			});
-			return res.status(200).json({ questions });
+			return res.status(200).json({ questions: await service.listQuestions() });
 		} catch (error) {
-			return sendUnexpectedError(res, error);
+			return failedRequest(res, error);
 		}
 	};
 
 	const getQuestionBySlug = async (req, res) => {
 		try {
-			const db = prismaClient ?? (await getDefaultPrismaClient());
-			const question = await db.Questions.findUnique({
-				where: { slug: req.params.slug },
-			});
+			const question = await service.findQuestionBySlug(
+				normalizeSlug(req.params.slug),
+			);
 			if (!question)
 				return res.status(404).json({ message: "Question not found" });
 			const { reference_query, ...publicQuestion } = question;
 			return res.status(200).json({ question: publicQuestion });
 		} catch (error) {
-			return sendUnexpectedError(res, error);
+			return failedRequest(res, error);
 		}
 	};
 
 	const submitQuestion = async (req, res) => {
 		const questionId = Number(req.params.id);
-		const { user_id, submitted_query } = req.body ?? {};
-		if (
-			!asPositiveInteger(questionId) ||
-			!asPositiveInteger(user_id) ||
-			typeof submitted_query !== "string" ||
-			!submitted_query.trim()
-		)
+		const userId = req.user?.user_id;
+		const submittedQuery = req.body?.submitted_query;
+
+		if (!isPositiveInteger(questionId))
 			return res
 				.status(400)
-				.json({ message: "user_id and submitted_query are required" });
+				.json({ message: "A valid question id is required" });
+		if (!isPositiveInteger(userId))
+			return res.status(401).json({ message: "Authentication is required" });
+		if (typeof submittedQuery !== "string" || !submittedQuery.trim())
+			return res
+				.status(400)
+				.json({ message: "submitted_query is required" });
 
 		try {
-			const db = prismaClient ?? (await getDefaultPrismaClient());
-			const question = await db.Questions.findUnique({
-				where: { id: questionId },
+			const result = await service.submitQuery({
+				questionId,
+				userId,
+				submittedQuery: submittedQuery.trim(),
 			});
-			if (!question)
-				return res.status(404).json({ message: "Question not found" });
-			const databaseName = databaseNameFor(question);
-			if (!databaseName)
-				return res.status(422).json({
-					message: "Question has an unsupported practice database",
-				});
-
-			const expected = await executeQuery({
-				databaseName,
-				query: question.reference_query,
-				timeoutMs: question.time_limit_ms,
-			});
-			if (expected.status !== "SUCCESS")
-				return res.status(422).json({
-					message: "Question reference query is no longer valid",
-					verification: expected.status,
-				});
-
-			const outcome = await evaluateQuery({
-				databaseName,
-				query: submitted_query,
-				expectedResult: expected.result,
-				orderMatters: question.evaluation_type !== "UNORDERED",
-				timeoutMs: question.time_limit_ms,
-			});
-			const accepted =
-				outcome.status === "SUCCESS" &&
-				outcome.evaluation?.accepted === true;
-			const status = accepted
-				? "ACCEPTED"
-				: outcome.status === "SUCCESS"
-					? "WRONG_ANSWER"
-					: outcome.status;
-			const submission = await db.Submissions.create({
-				data: {
-					user_id,
-					question_id: question.id,
-					submitted_query,
-					output: outcome.result
-						? JSON.stringify(outcome.result)
-						: null,
-					status,
-					duration: outcome.executionTimeMs ?? null,
-					time_taken_ms: outcome.executionTimeMs ?? null,
-					memory_used_kb: null,
-					error_message: outcome.message ?? null,
-				},
-			});
-			return res.status(201).json({ submission, outcome });
+			return res.status(201).json(result);
 		} catch (error) {
-			return sendUnexpectedError(res, error);
+			return failedRequest(res, error);
 		}
 	};
 

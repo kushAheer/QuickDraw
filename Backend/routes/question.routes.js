@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { createQuestion, getQuestionBySlug, getQuestions, submitQuestion } from "../controllers/question.controller.js";
+import { requireAuthentication } from "../middleware/auth.middleware.js";
 
 const router = Router();
 router.post("/", createQuestion);
