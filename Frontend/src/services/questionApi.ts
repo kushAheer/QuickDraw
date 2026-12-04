@@ -4,6 +4,7 @@ import type {
 	CreateQuestionPayload,
 	CreateQuestionResponse,
 	Difficulty,
+	ExpectedOutputResponse,
 	QuestionDetail,
 	QuestionListResponse,
 	QuestionResponse,
@@ -21,6 +22,7 @@ export function toSolveQuestion(question: QuestionDetail): SolveQuestion {
 	const tables = practiceDatabase?.tables ?? [];
 
 	return {
+		slug: question.slug,
 		number: String(question.id).padStart(2, "0"),
 		topic: practiceDatabase?.label ?? "Practice",
 		title: question.title,
@@ -59,6 +61,18 @@ export const questionApi = {
 
 	getBySlug: (slug: string) =>
 		apiClient<QuestionResponse>(`/api/questions/slug/${encodeURIComponent(slug)}`),
+
+	/** First rows of the stored reference query, run against the practice database. */
+	expectedOutput: (slug: string) =>
+		apiClient<ExpectedOutputResponse>(
+			`/api/questions/slug/${encodeURIComponent(slug)}/expected`,
+		),
+
+	/** Open one stored question in the solver by its slug. */
+	getSolveBySlug: async (slug: string): Promise<SolveQuestion> => {
+		const { question } = await questionApi.getBySlug(slug);
+		return toSolveQuestion(question);
+	},
 
 	/** Newest stored question, or null when none has been created yet. */
 	latest: async (): Promise<SolveQuestion | null> => {

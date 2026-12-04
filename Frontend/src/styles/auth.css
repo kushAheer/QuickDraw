@@ -2,24 +2,31 @@
 	box-sizing: border-box;
 }
 .page-shell {
+	position: relative;
 	min-height: 100svh;
 	display: grid;
 	grid-template-columns: minmax(360px, 47%) 1fr;
-	background: #f7f8fc;
+	background: var(--bg);
+}
+.auth-theme-toggle {
+	position: absolute;
+	top: 18px;
+	right: 20px;
+	z-index: 5;
 }
 .brand-panel {
 	position: relative;
 	overflow: hidden;
 	padding: 38px clamp(32px, 6vw, 92px);
-	color: #f7fbff;
-	background: #141a35;
+	color: var(--text);
+	background: var(--panel);
 }
 .brand-panel::before,
 .brand-panel::after {
 	content: "";
 	position: absolute;
 	border-radius: 50%;
-	border: 1px solid rgba(130, 146, 255, 0.16);
+	border: 1px solid var(--border);
 	pointer-events: none;
 }
 .brand-panel::before {
@@ -44,7 +51,7 @@
 	z-index: 1;
 }
 .logo {
-	color: #fff;
+	color: var(--text);
 	font-size: 21px;
 	font-weight: 800;
 	letter-spacing: -0.8px;
@@ -58,8 +65,8 @@
 	height: 27px;
 	display: inline-grid;
 	place-items: center;
-	color: #151a35;
-	background: #a9ff4d;
+	color: var(--accent-ink);
+	background: var(--accent);
 	border-radius: 8px 8px 8px 2px;
 	font-size: 20px;
 	font-style: normal;
@@ -71,7 +78,7 @@
 .brand-kicker,
 .eyebrow {
 	margin: 0 0 14px;
-	color: #a9ff4d;
+	color: var(--violet);
 	font-size: 11px;
 	font-weight: 800;
 	letter-spacing: 1.35px;
@@ -79,29 +86,29 @@
 }
 .brand-copy h2 {
 	margin: 0;
-	color: #fff;
+	color: var(--text);
 	font-size: clamp(42px, 5vw, 68px);
 	line-height: 1.02;
 	letter-spacing: -3.3px;
 }
 .brand-copy h2 span {
-	color: #9daaff;
+	color: var(--violet);
 }
 .brand-description {
 	max-width: 390px;
 	margin: 25px 0 0;
-	color: #bec6df;
+	color: var(--muted);
 	font-size: 16px;
 	line-height: 1.65;
 }
 .query-card {
 	width: min(100%, 412px);
 	padding: 21px 23px;
-	border: 1px solid rgba(179, 192, 255, 0.19);
+	border: 1px solid var(--border);
 	border-radius: 12px;
-	background: rgba(31, 39, 78, 0.72);
-	box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
-	color: #d9e0ff;
+	background: var(--code-bg);
+	box-shadow: var(--shadow);
+	color: var(--code-text);
 	font:
 		14px/1.75 ui-monospace,
 		SFMono-Regular,
@@ -109,17 +116,17 @@
 		monospace;
 }
 .query-card b {
-	color: #a9ff4d;
+	color: var(--tok-keyword);
 	font-weight: 700;
 }
 .query-card span {
-	color: #ced6ff;
+	color: var(--muted);
 }
 .form-panel {
 	display: grid;
 	place-items: center;
 	padding: 45px 32px;
-	background: #fff;
+	background: var(--panel);
 }
 .auth-card,
 .welcome-card {
@@ -130,7 +137,7 @@
 	width: fit-content;
 	padding: 4px;
 	margin-bottom: 47px;
-	background: #f0f2f6;
+	background: var(--panel-soft);
 	border-radius: 10px;
 }
 .mode-switch button,
@@ -141,27 +148,27 @@
 }
 .mode-switch button {
 	padding: 8px 15px;
-	color: #737a8d;
+	color: var(--muted);
 	font-size: 13px;
 	font-weight: 700;
 	background: transparent;
 	border-radius: 7px;
 }
 .mode-switch button.active {
-	color: #18203e;
-	background: #fff;
+	color: var(--text);
+	background: var(--panel);
 	box-shadow: 0 1px 5px rgba(22, 30, 59, 0.13);
 }
 .form-heading {
 	margin-bottom: 30px;
 }
 .eyebrow {
-	color: #6570ac;
+	color: var(--violet);
 }
 .form-heading h1,
 .welcome-card h1 {
 	margin: 0;
-	color: #151b37;
+	color: var(--text);
 	font-size: clamp(30px, 3.1vw, 40px);
 	line-height: 1.1;
 	letter-spacing: -1.6px;
@@ -169,7 +176,7 @@
 .form-heading p,
 .welcome-card > p {
 	margin: 12px 0 0;
-	color: #6d7487;
+	color: var(--muted);
 	line-height: 1.55;
 }
 form {
@@ -184,12 +191,12 @@ form {
 .field {
 	display: grid;
 	gap: 8px;
-	color: #2e3651;
+	color: var(--text);
 	font-size: 13px;
 	font-weight: 700;
 }
 .field em {
-	color: #9299a9;
+	color: var(--faint);
 	font-style: normal;
 	font-weight: 500;
 }
@@ -197,9 +204,9 @@ form {
 	width: 100%;
 	height: 49px;
 	padding: 0 14px;
-	color: #17203d;
-	background: #fff;
-	border: 1px solid #d9dde7;
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--border);
 	border-radius: 8px;
 	font: 15px inherit;
 	outline: none;
@@ -208,8 +215,8 @@ form {
 		box-shadow 0.2s;
 }
 .field input:focus {
-	border-color: #6877db;
-	box-shadow: 0 0 0 3px rgba(104, 119, 219, 0.13);
+	border-color: var(--violet);
+	box-shadow: 0 0 0 3px var(--violet-soft);
 }
 .primary-button,
 .secondary-button {
@@ -218,8 +225,8 @@ form {
 	border: 0;
 	border-radius: 8px;
 	cursor: pointer;
-	color: #17203d;
-	background: #a9ff4d;
+	color: var(--accent-ink);
+	background: var(--accent);
 	font: 700 15px inherit;
 	transition:
 		transform 0.15s,
@@ -227,7 +234,7 @@ form {
 }
 .primary-button:hover:not(:disabled),
 .secondary-button:hover:not(:disabled) {
-	background: #98ed3f;
+	filter: brightness(0.95);
 	transform: translateY(-1px);
 }
 .primary-button span {
@@ -249,22 +256,22 @@ form {
 	line-height: 1.4;
 }
 .error-message {
-	color: #a82f45;
-	background: #fff0f2;
+	color: var(--danger);
+	background: var(--danger-soft);
 }
 .success-message {
-	color: #297038;
-	background: #eff9ef;
+	color: var(--success);
+	background: var(--success-soft);
 }
 .switch-copy {
 	margin: 25px 0 0;
-	color: #747b8e;
+	color: var(--muted);
 	font-size: 13px;
 	text-align: center;
 }
 .switch-copy button {
 	padding: 0;
-	color: #4658bb;
+	color: var(--violet);
 	background: none;
 	font-weight: 800;
 }
@@ -276,12 +283,12 @@ form {
 }
 .welcome-card {
 	padding: 45px;
-	border: 1px solid #e6e8ef;
+	border: 1px solid var(--border);
 	border-radius: 18px;
-	box-shadow: 0 16px 45px rgba(32, 40, 76, 0.08);
+	box-shadow: var(--shadow);
 }
 .welcome-card .eyebrow {
-	color: #4e7f20;
+	color: var(--success);
 }
 .welcome-card .success-message,
 .welcome-card .error-message {
@@ -294,8 +301,8 @@ form {
 	min-height: 100svh;
 	display: grid;
 	place-items: center;
-	color: #5d6680;
-	background: #f7f8fc;
+	color: var(--muted);
+	background: var(--bg);
 	font-weight: 700;
 }
 @media (max-width: 760px) {

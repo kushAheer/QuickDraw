@@ -3,8 +3,8 @@
 }
 .home-page {
 	min-height: 100vh;
-	color: #19203d;
-	background: #f6f7fb;
+	color: var(--text);
+	background: var(--bg);
 }
 .home-header {
 	height: 80px;
@@ -12,11 +12,11 @@
 	display: flex;
 	align-items: center;
 	gap: 58px;
-	background: #fff;
-	border-bottom: 1px solid #e8eaf1;
+	background: var(--panel);
+	border-bottom: 1px solid var(--border);
 }
 .home-logo {
-	color: #161c38;
+	color: var(--text);
 	font-size: 21px;
 	font-weight: 850;
 	letter-spacing: -1px;
@@ -30,8 +30,8 @@
 	height: 25px;
 	margin-right: 7px;
 	border-radius: 7px 7px 7px 2px;
-	color: #182037;
-	background: #a9ff4d;
+	color: var(--accent-ink);
+	background: var(--accent);
 	font-size: 19px;
 }
 .home-nav {
@@ -43,13 +43,13 @@
 	position: relative;
 	border: 0;
 	padding: 0;
-	color: #747b90;
+	color: var(--muted);
 	background: transparent;
 	font: 700 14px inherit;
 	cursor: pointer;
 }
 .home-nav button.active {
-	color: #171e3d;
+	color: var(--text);
 }
 .home-nav button.active::after {
 	position: absolute;
@@ -59,7 +59,7 @@
 	height: 3px;
 	border-radius: 3px 3px 0 0;
 	content: "";
-	background: #7c58f5;
+	background: var(--accent);
 }
 .header-actions {
 	display: flex;
@@ -70,7 +70,7 @@
 .bell-button {
 	width: 28px;
 	border: 0;
-	color: #667089;
+	color: var(--muted);
 	background: transparent;
 	font-size: 23px;
 	cursor: pointer;
@@ -82,7 +82,7 @@
 	gap: 10px;
 	border: 0;
 	padding: 0;
-	color: #202743;
+	color: var(--text);
 	background: transparent;
 	text-align: left;
 	cursor: pointer;
@@ -93,8 +93,8 @@
 	height: 36px;
 	place-items: center;
 	border-radius: 50%;
-	color: #fff;
-	background: #565de0;
+	color: var(--accent-ink);
+	background: var(--violet);
 	font-size: 11px;
 	font-weight: 800;
 }
@@ -106,12 +106,32 @@
 	font-size: 12px;
 }
 .profile-button small {
-	color: #8a90a1;
+	color: var(--faint);
 	font-size: 10px;
 }
 .profile-button i {
-	color: #7b8293;
+	color: var(--faint);
 	font-style: normal;
+}
+.logout-button {
+	border: 1px solid var(--border);
+	padding: 7px 12px;
+	border-radius: 99px;
+	color: var(--muted);
+	background: var(--panel-soft);
+	font: 700 11.5px inherit;
+	cursor: pointer;
+	transition:
+		color 0.15s,
+		border-color 0.15s;
+}
+.logout-button:hover:not(:disabled) {
+	color: var(--text);
+	border-color: var(--violet);
+}
+.logout-button:disabled {
+	cursor: progress;
+	opacity: 0.65;
 }
 .home-main {
 	width: min(1280px, calc(100% - 48px));
@@ -131,7 +151,7 @@
 }
 .home-eyebrow {
 	margin: 0 0 8px;
-	color: #838aa0;
+	color: var(--faint);
 	font-size: 10px;
 	font-weight: 800;
 	letter-spacing: 1.25px;
@@ -147,12 +167,12 @@ h3 {
 	letter-spacing: -1.5px;
 }
 .welcome-row h1 span {
-	color: #a36af4;
+	color: var(--violet);
 	font-size: 0.76em;
 }
 .welcome-text {
 	margin: 9px 0 0;
-	color: #72798c;
+	color: var(--muted);
 	font-size: 14px;
 }
 .daily-button {
@@ -161,10 +181,10 @@ h3 {
 	gap: 12px;
 	min-width: 220px;
 	padding: 13px 16px;
-	border: 1px solid #e2defc;
+	border: 1px solid var(--border);
 	border-radius: 12px;
-	color: #2a2152;
-	background: #f4f1ff;
+	color: var(--text);
+	background: var(--panel-soft);
 	text-align: left;
 	cursor: pointer;
 }
@@ -174,8 +194,8 @@ h3 {
 	height: 32px;
 	place-items: center;
 	border-radius: 9px;
-	color: #fff;
-	background: #815cf4;
+	color: var(--accent-ink);
+	background: var(--accent);
 }
 .daily-button div {
 	display: grid;
@@ -185,7 +205,7 @@ h3 {
 	font-size: 12px;
 }
 .daily-button small {
-	color: #756e95;
+	color: var(--muted);
 	font-size: 10px;
 }
 .daily-button i {
@@ -204,9 +224,9 @@ h3 {
 	gap: 13px;
 	min-height: 92px;
 	padding: 18px 20px;
-	border: 1px solid #e9eaf0;
+	border: 1px solid var(--border);
 	border-radius: 13px;
-	background: #fff;
+	background: var(--panel);
 }
 .stat-icon {
 	display: grid;
@@ -217,16 +237,16 @@ h3 {
 	font-weight: 900;
 }
 .stat-icon.lime {
-	color: #5b9224;
-	background: #effbdd;
+	color: var(--success);
+	background: var(--success-soft);
 }
 .stat-icon.amber {
-	color: #c77c14;
-	background: #fff5dd;
+	color: var(--warn);
+	background: var(--warn-soft);
 }
 .stat-icon.violet {
-	color: #7750df;
-	background: #f1edff;
+	color: var(--violet);
+	background: var(--violet-soft);
 }
 .stat-card div {
 	display: grid;
@@ -237,12 +257,12 @@ h3 {
 	letter-spacing: -0.7px;
 }
 .stat-card small {
-	color: #7e8496;
+	color: var(--faint);
 	font-size: 11px;
 }
 .stat-card em {
 	margin-left: auto;
-	color: #619124;
+	color: var(--success);
 	font-size: 10px;
 	font-style: normal;
 	font-weight: 800;
@@ -255,9 +275,9 @@ h3 {
 .continue-card,
 .streak-card {
 	padding: 25px;
-	border: 1px solid #e9eaf0;
+	border: 1px solid var(--border);
 	border-radius: 15px;
-	background: #fff;
+	background: var(--panel);
 }
 .continue-card {
 	flex: 1.65;
@@ -276,7 +296,7 @@ h3 {
 }
 .section-title > button {
 	border: 0;
-	color: #6851cf;
+	color: var(--violet);
 	background: transparent;
 	font: 800 12px inherit;
 	cursor: pointer;
@@ -291,9 +311,9 @@ h3 {
 	gap: 16px;
 	padding: 20px;
 	margin-top: 21px;
-	border: 1px solid #ececf2;
+	border: 1px solid var(--border-soft);
 	border-radius: 12px;
-	background: #fcfcfe;
+	background: var(--panel-soft);
 }
 .lesson-symbol {
 	display: grid;
@@ -301,8 +321,8 @@ h3 {
 	height: 45px;
 	place-items: center;
 	border-radius: 12px;
-	color: #fff;
-	background: #6e55dd;
+	color: var(--accent-ink);
+	background: var(--violet);
 	font-size: 21px;
 }
 .lesson-info {
@@ -312,7 +332,7 @@ h3 {
 	display: flex;
 	align-items: center;
 	gap: 9px;
-	color: #858b9d;
+	color: var(--faint);
 	font-size: 10px;
 }
 .pill {
@@ -323,16 +343,16 @@ h3 {
 	font-weight: 800;
 }
 .pill.medium {
-	color: #b8761b;
-	background: #fff2d6;
+	color: var(--warn);
+	background: var(--warn-soft);
 }
 .pill.easy {
-	color: #5d9923;
-	background: #ebf9dc;
+	color: var(--success);
+	background: var(--success-soft);
 }
 .pill.hard {
-	color: #c44a61;
-	background: #ffedf0;
+	color: var(--danger);
+	background: var(--danger-soft);
 }
 .lesson-info h3,
 .challenge-card h3 {
@@ -344,7 +364,7 @@ h3 {
 .challenge-card > p,
 .streak-card > p {
 	margin: 0;
-	color: #767d90;
+	color: var(--muted);
 	font-size: 11px;
 	line-height: 1.5;
 }
@@ -353,17 +373,17 @@ h3 {
 	margin: 13px 0 6px;
 	overflow: hidden;
 	border-radius: 99px;
-	background: #eceef3;
+	background: var(--border-soft);
 }
 .progress-line span {
 	display: block;
 	width: 60%;
 	height: 100%;
 	border-radius: inherit;
-	background: #805df3;
+	background: var(--accent);
 }
 .lesson-info > small {
-	color: #8a90a2;
+	color: var(--faint);
 	font-size: 10px;
 }
 .round-arrow {
@@ -373,8 +393,8 @@ h3 {
 	place-items: center;
 	border: 0;
 	border-radius: 50%;
-	color: #fff;
-	background: #202746;
+	color: var(--accent-ink);
+	background: var(--accent);
 	font-size: 18px;
 	cursor: pointer;
 }
@@ -389,8 +409,8 @@ h3 {
 	height: 35px;
 	place-items: center;
 	border-radius: 9px;
-	color: #df8d1c;
-	background: #fff3db;
+	color: var(--warn);
+	background: var(--warn-soft);
 }
 .streak-heading h2 {
 	font-size: 18px;
@@ -413,19 +433,19 @@ h3 {
 .bar {
 	min-height: 8px;
 	border-radius: 4px 4px 2px 2px;
-	background: #dcd7fb;
+	background: var(--violet-soft);
 }
 .bar.today {
-	background: #805df3;
+	background: var(--accent);
 }
 .bar-item small {
-	color: #9a9fb0;
+	color: var(--faint);
 	text-align: center;
 	font-size: 9px;
 }
 .streak-card > p {
 	padding-top: 12px;
-	border-top: 1px solid #eff0f4;
+	border-top: 1px solid var(--border-soft);
 }
 .challenge-section .section-title {
 	margin-bottom: 19px;
@@ -436,16 +456,16 @@ h3 {
 	gap: 7px;
 	width: 205px;
 	padding: 8px 10px;
-	border: 1px solid #e3e5ed;
+	border: 1px solid var(--border);
 	border-radius: 8px;
-	background: #fff;
-	color: #9096a8;
+	background: var(--panel);
+	color: var(--faint);
 }
 .search-box input {
 	width: 100%;
 	border: 0;
 	outline: 0;
-	color: #323950;
+	color: var(--text);
 	font: 11px inherit;
 }
 .challenge-grid {
@@ -456,16 +476,16 @@ h3 {
 .challenge-card {
 	min-height: 218px;
 	padding: 20px;
-	border: 1px solid #e9eaf0;
+	border: 1px solid var(--border);
 	border-radius: 13px;
-	background: #fff;
+	background: var(--panel);
 	transition:
 		transform 0.15s,
 		box-shadow 0.15s;
 }
 .challenge-card:hover {
 	transform: translateY(-2px);
-	box-shadow: 0 10px 25px rgba(36, 42, 75, 0.08);
+	box-shadow: var(--shadow);
 }
 .challenge-top {
 	display: flex;
@@ -482,20 +502,20 @@ h3 {
 	font-weight: 900;
 }
 .number-1 {
-	color: #4a8f7b;
-	background: #e0f7ef;
+	color: var(--success);
+	background: var(--success-soft);
 }
 .number-2 {
-	color: #6e55c9;
-	background: #ebe6ff;
+	color: var(--violet);
+	background: var(--violet-soft);
 }
 .number-3 {
-	color: #c47a46;
-	background: #ffeddd;
+	color: var(--warn);
+	background: var(--warn-soft);
 }
 .challenge-topic {
 	margin: 19px 0 0 !important;
-	color: #8a91a1 !important;
+	color: var(--faint) !important;
 	font-size: 10px !important;
 	font-weight: 800;
 	letter-spacing: 0.7px;
@@ -510,14 +530,14 @@ h3 {
 	justify-content: space-between;
 	margin-top: 19px;
 	padding-top: 14px;
-	border-top: 1px solid #f0f0f4;
-	color: #8a90a0;
+	border-top: 1px solid var(--border-soft);
+	color: var(--faint);
 	font-size: 10px;
 }
 .challenge-card footer button {
 	border: 0;
 	padding: 0;
-	color: #654bd1;
+	color: var(--violet);
 	background: transparent;
 	font: 800 11px inherit;
 	cursor: pointer;
@@ -530,7 +550,7 @@ h3 {
 .empty-state {
 	grid-column: 1 / -1;
 	padding: 30px;
-	color: #747b90;
+	color: var(--muted);
 	text-align: center;
 }
 .toast {
@@ -541,15 +561,16 @@ h3 {
 	align-items: center;
 	gap: 18px;
 	padding: 13px 15px;
+	border: 1px solid var(--border);
 	border-radius: 10px;
-	color: #fff;
-	background: #222943;
-	box-shadow: 0 12px 30px rgba(22, 28, 53, 0.22);
+	color: var(--text);
+	background: var(--panel);
+	box-shadow: var(--shadow);
 	font-size: 12px;
 }
 .toast button {
 	border: 0;
-	color: #fff;
+	color: var(--text);
 	background: transparent;
 	cursor: pointer;
 	font-size: 18px;

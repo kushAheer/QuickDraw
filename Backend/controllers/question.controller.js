@@ -17,7 +17,6 @@ const REQUIRED_QUESTION_FIELDS = Object.freeze([
 	"hints",
 	"reference_query",
 	"evaluation_type",
-	"expected_columns",
 	"time_limit_ms",
 	"memory_limit_ms",
 ]);
@@ -106,8 +105,13 @@ export const createQuestionController = ({
 				.status(400)
 				.json({ message: "rating must be a non-negative integer" });
 
+		// The service replaces this with the reference query output; it is only
+		// kept so older clients that still send the field are accepted.
 		const expectedColumns = normalizeColumnList(body.expected_columns);
-		if (!isNonEmptyString(expectedColumns))
+		if (
+			body.expected_columns !== undefined &&
+			!isNonEmptyString(expectedColumns)
+		)
 			return res
 				.status(400)
 				.json({ message: "expected_columns must not be empty" });
@@ -158,6 +162,18 @@ export const createQuestionController = ({
 		}
 	};
 
+	const getQuestionExpectedOutput = async (req, res) => {
+		try {
+			const expected = await service.getExpectedOutput(
+				normalizeSlug(req.params.slug),
+				{ limit: 5 },
+			);
+			return res.status(200).json(expected);
+		} catch (error) {
+			return failedRequest(res, error);
+		}
+	};
+
 	const submitQuestion = async (req, res) => {
 		const questionId = Number(req.params.id);
 		const userId = req.user?.user_id;
@@ -186,12 +202,19 @@ export const createQuestionController = ({
 		}
 	};
 
-	return { createQuestion, getQuestions, getQuestionBySlug, submitQuestion };
+	return {
+		createQuestion,
+		getQuestions,
+		getQuestionBySlug,
+		getQuestionExpectedOutput,
+		submitQuestion,
+	};
 };
 
 export const {
 	createQuestion,
 	getQuestions,
 	getQuestionBySlug,
+	getQuestionExpectedOutput,
 	submitQuestion,
 } = createQuestionController();

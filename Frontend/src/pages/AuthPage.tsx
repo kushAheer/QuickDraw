@@ -5,6 +5,7 @@ import { AuthBrand } from "../components/auth/AuthBrand";
 import { FormField } from "../components/auth/FormField";
 import { authApi } from "../services/authApi";
 import type { AuthMode, User } from "../types/auth";
+import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/auth.css";
 
 export function AuthPage() {
@@ -88,6 +89,7 @@ export function AuthPage() {
 	const isLogin = mode === "login";
 	return (
 		<main className="page-shell">
+			<ThemeToggle className="auth-theme-toggle" />
 			<section className="brand-panel">
 				<AuthBrand />
 			</section>

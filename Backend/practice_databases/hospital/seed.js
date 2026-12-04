@@ -1,367 +1,684 @@
-require('dotenv').config();
-const { PrismaClient } = require('../generated/client');
-const { faker } = require('@faker-js/faker');
+import "dotenv/config";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	connectPracticeDatabase,
+	createRandom,
+	createSeedingHelpers,
+	insertObjects,
+	resetAndApplySchema,
+	syncSequences,
+} from "../seed_utils.js";
 
-const prisma = new PrismaClient();
-faker.seed(42); // same data every run
-
-// ───────────── helpers ─────────────
+const directory = path.dirname(fileURLToPath(import.meta.url));
 const NOW = new Date();
-const pick = (arr) => faker.helpers.arrayElement(arr);
-const sample = (arr, n) => faker.helpers.arrayElements(arr, n);
-const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
-const r2 = (n) => Math.round(n * 100) / 100;
-const money = (min, max) => r2(faker.number.float({ min, max }));
-const int = (min, max) => faker.number.int({ min, max });
-const chance = (p) => faker.number.float({ min: 0, max: 1 }) < p;
-const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
-const cap = (d) => (d > NOW ? NOW : d);
-const weighted = (pairs) =>
-  faker.helpers.weightedArrayElement(pairs.map(([value, weight]) => ({ value, weight })));
-const groupBy = (arr, key) =>
-  arr.reduce((m, x) => {
-    if (x[key] != null) (m.get(x[key]) ?? m.set(x[key], []).get(x[key])).push(x);
-    return m;
-  }, new Map());
+const random = createRandom(42);
+const { int, pick, chance, sample, weighted, money, addDays, capNow } =
+	createSeedingHelpers(random);
 
-async function insert(model, rows) {
-  for (let i = 0; i < rows.length; i += 1000) {
-    await prisma[model].createMany({ data: rows.slice(i, i + 1000) });
-  }
-  console.log(`  ✓ ${model.padEnd(22)} ${rows.length}`);
-}
-
-const TABLES = [
-  'payments', 'bill_items', 'bills', 'lab_results', 'lab_orders', 'lab_tests',
-  'prescription_items', 'prescriptions', 'medicines', 'manufacturers',
-  'admission_nurses', 'admissions', 'appointment_diagnoses', 'diagnoses',
-  'appointments', 'patient_insurances', 'insurance_providers', 'patients',
-  'beds', 'wards', 'nurses', 'doctor_specializations', 'doctors',
-  'specializations', 'departments',
+const FIRST_NAMES = [
+	"Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Sai", "Reyansh", "Ayaan",
+	"Krishna", "Ishaan", "Ananya", "Diya", "Aadhya", "Saanvi", "Pari", "Anika",
+	"Navya", "Mira", "Riya", "Neha", "Rahul", "Karan", "Priya", "Sneha", "Vikram",
+	"Meera", "Rohan", "Tanvi", "Kabir", "Ira",
 ];
-const TABLES_WITH_ID = TABLES.filter((t) => !['doctor_specializations', 'admission_nurses'].includes(t));
-
-// ───────────── static reference data ─────────────
-const DEPARTMENTS = ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'Oncology', 'Dermatology', 'Gynecology', 'Emergency', 'Radiology', 'General Medicine'];
-const SPECIALIZATIONS = ['Interventional Cardiology', 'Electrophysiology', 'Neurosurgery', 'Stroke Medicine', 'Joint Replacement', 'Sports Medicine', 'Neonatology', 'Pediatric Surgery', 'Medical Oncology', 'Radiation Oncology', 'Cosmetic Dermatology', 'Obstetrics', 'Critical Care', 'Diagnostic Radiology', 'Internal Medicine'];
-const CITIES = ['Delhi', 'Noida', 'Gurugram', 'Ghaziabad', 'Faridabad', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Jaipur', 'Lucknow', 'Chandigarh'];
-const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-const INSURERS = ['Star Health', 'HDFC Ergo', 'ICICI Lombard', 'Niva Bupa', 'Care Health', 'Bajaj Allianz', 'New India Assurance', 'Tata AIG'];
-const REASONS = ['Chest pain', 'Persistent cough', 'Fever for 3 days', 'Back pain', 'Skin rash', 'Routine checkup', 'Follow-up after surgery', 'Headache', 'Joint pain', 'Abdominal pain', 'High blood pressure review', 'Diabetes review'];
+const LAST_NAMES = [
+	"Sharma", "Verma", "Gupta", "Reddy", "Iyer", "Nair", "Patel", "Desai",
+	"Khan", "Singh", "Kaur", "Mehta", "Joshi", "Rao", "Das", "Banerjee",
+	"Chopra", "Kapoor", "Malhotra", "Shah",
+];
+const DEPARTMENTS = [
+	"Cardiology", "Neurology", "Orthopedics", "Pediatrics", "Oncology",
+	"Dermatology", "Gynecology", "Emergency", "Radiology", "General Medicine",
+];
+const SPECIALIZATIONS = [
+	"Interventional Cardiology", "Electrophysiology", "Neurosurgery",
+	"Stroke Medicine", "Joint Replacement", "Sports Medicine", "Neonatology",
+	"Pediatric Surgery", "Medical Oncology", "Radiation Oncology",
+	"Cosmetic Dermatology", "Obstetrics", "Critical Care", "Diagnostic Radiology",
+	"Internal Medicine",
+];
+const CITIES = [
+	"Delhi", "Noida", "Gurugram", "Ghaziabad", "Faridabad", "Mumbai", "Pune",
+	"Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Jaipur", "Lucknow", "Chandigarh",
+];
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const INSURERS = [
+	"Star Health", "HDFC Ergo", "ICICI Lombard", "Niva Bupa", "Care Health",
+	"Bajaj Allianz", "New India Assurance", "Tata AIG",
+];
+const REASONS = [
+	"Chest pain", "Persistent cough", "Fever for 3 days", "Back pain", "Skin rash",
+	"Routine checkup", "Follow-up after surgery", "Headache", "Joint pain",
+	"Abdominal pain", "High blood pressure review", "Diabetes review",
+];
 const DIAGNOSES = [
-  ['I10', 'Essential hypertension', 'Cardiovascular'], ['E11', 'Type 2 diabetes mellitus', 'Endocrine'],
-  ['J45', 'Asthma', 'Respiratory'], ['M54', 'Dorsalgia (back pain)', 'Musculoskeletal'],
-  ['K29', 'Gastritis', 'Digestive'], ['J06', 'Acute upper respiratory infection', 'Respiratory'],
-  ['N39', 'Urinary tract infection', 'Genitourinary'], ['G43', 'Migraine', 'Neurological'],
-  ['L20', 'Atopic dermatitis', 'Dermatological'], ['F41', 'Anxiety disorder', 'Mental health'],
-  ['I25', 'Chronic ischemic heart disease', 'Cardiovascular'], ['M17', 'Knee osteoarthritis', 'Musculoskeletal'],
-  ['E78', 'Hyperlipidemia', 'Endocrine'], ['D50', 'Iron deficiency anemia', 'Hematological'],
-  ['B34', 'Viral infection', 'Infectious'], ['R51', 'Headache', 'Neurological'],
-  ['J18', 'Pneumonia', 'Respiratory'], ['K21', 'GERD', 'Digestive'],
-  ['C50', 'Breast cancer', 'Oncological'], ['O80', 'Normal delivery', 'Obstetric'],
-  ['S52', 'Forearm fracture', 'Injury'], ['A09', 'Gastroenteritis', 'Infectious'],
-  ['E03', 'Hypothyroidism', 'Endocrine'], ['L70', 'Acne', 'Dermatological'], ['H10', 'Conjunctivitis', 'Eye'],
+	["I10", "Essential hypertension", "Cardiovascular"],
+	["E11", "Type 2 diabetes mellitus", "Endocrine"],
+	["J45", "Asthma", "Respiratory"],
+	["M54", "Dorsalgia (back pain)", "Musculoskeletal"],
+	["K29", "Gastritis", "Digestive"],
+	["J06", "Acute upper respiratory infection", "Respiratory"],
+	["N39", "Urinary tract infection", "Genitourinary"],
+	["G43", "Migraine", "Neurological"],
+	["L20", "Atopic dermatitis", "Dermatological"],
+	["F41", "Anxiety disorder", "Mental health"],
+	["I25", "Chronic ischemic heart disease", "Cardiovascular"],
+	["M17", "Knee osteoarthritis", "Musculoskeletal"],
+	["E78", "Hyperlipidemia", "Endocrine"],
+	["D50", "Iron deficiency anemia", "Hematological"],
+	["B34", "Viral infection", "Infectious"],
+	["R51", "Headache", "Neurological"],
+	["J18", "Pneumonia", "Respiratory"],
+	["K21", "GERD", "Digestive"],
+	["C50", "Breast cancer", "Oncological"],
+	["O80", "Normal delivery", "Obstetric"],
+	["S52", "Forearm fracture", "Injury"],
+	["A09", "Gastroenteritis", "Infectious"],
+	["E03", "Hypothyroidism", "Endocrine"],
+	["L70", "Acne", "Dermatological"],
+	["H10", "Conjunctivitis", "Eye"],
 ];
-const GENERICS = ['Paracetamol', 'Amoxicillin', 'Metformin', 'Atorvastatin', 'Amlodipine', 'Omeprazole', 'Cetirizine', 'Azithromycin', 'Ibuprofen', 'Pantoprazole', 'Losartan', 'Salbutamol', 'Levothyroxine', 'Aspirin', 'Clopidogrel', 'Diclofenac', 'Ciprofloxacin', 'Montelukast', 'Insulin Glargine', 'Prednisolone'];
-const STRENGTHS = ['250mg', '500mg', '1000mg'];
+const GENERICS = [
+	"Paracetamol", "Amoxicillin", "Metformin", "Atorvastatin", "Amlodipine",
+	"Omeprazole", "Cetirizine", "Azithromycin", "Ibuprofen", "Pantoprazole",
+	"Losartan", "Salbutamol", "Levothyroxine", "Aspirin", "Clopidogrel",
+	"Diclofenac", "Ciprofloxacin", "Montelukast", "Insulin Glargine", "Prednisolone",
+];
+const STRENGTHS = ["250mg", "500mg", "1000mg"];
 const LAB_TESTS = [
-  ['Hemoglobin', 'Hematology', 250, 'g/dL', 12, 17], ['WBC Count', 'Hematology', 300, '10^3/uL', 4, 11],
-  ['Platelet Count', 'Hematology', 300, '10^3/uL', 150, 450], ['Fasting Glucose', 'Biochemistry', 150, 'mg/dL', 70, 100],
-  ['HbA1c', 'Biochemistry', 600, '%', 4, 5.7], ['Total Cholesterol', 'Lipid', 450, 'mg/dL', 125, 200],
-  ['LDL Cholesterol', 'Lipid', 450, 'mg/dL', 0, 100], ['HDL Cholesterol', 'Lipid', 450, 'mg/dL', 40, 60],
-  ['Triglycerides', 'Lipid', 400, 'mg/dL', 0, 150], ['Creatinine', 'Renal', 300, 'mg/dL', 0.6, 1.3],
-  ['Urea', 'Renal', 250, 'mg/dL', 7, 20], ['SGPT (ALT)', 'Liver', 350, 'U/L', 7, 56],
-  ['SGOT (AST)', 'Liver', 350, 'U/L', 10, 40], ['Bilirubin Total', 'Liver', 300, 'mg/dL', 0.1, 1.2],
-  ['TSH', 'Thyroid', 500, 'mIU/L', 0.4, 4], ['Vitamin D', 'Vitamins', 1200, 'ng/mL', 30, 100],
-  ['Vitamin B12', 'Vitamins', 900, 'pg/mL', 200, 900], ['CRP', 'Inflammation', 500, 'mg/L', 0, 10],
-  ['Sodium', 'Electrolytes', 200, 'mmol/L', 135, 145], ['Potassium', 'Electrolytes', 200, 'mmol/L', 3.5, 5.1],
+	["Hemoglobin", "Hematology", 250, "g/dL", 12, 17],
+	["WBC Count", "Hematology", 300, "10^3/uL", 4, 11],
+	["Platelet Count", "Hematology", 300, "10^3/uL", 150, 450],
+	["Fasting Glucose", "Biochemistry", 150, "mg/dL", 70, 100],
+	["HbA1c", "Biochemistry", 600, "%", 4, 5.7],
+	["Total Cholesterol", "Lipid", 450, "mg/dL", 125, 200],
+	["LDL Cholesterol", "Lipid", 450, "mg/dL", 0, 100],
+	["HDL Cholesterol", "Lipid", 450, "mg/dL", 40, 60],
+	["Triglycerides", "Lipid", 400, "mg/dL", 0, 150],
+	["Creatinine", "Renal", 300, "mg/dL", 0.6, 1.3],
+	["Urea", "Renal", 250, "mg/dL", 7, 20],
+	["SGPT (ALT)", "Liver", 350, "U/L", 7, 56],
+	["SGOT (AST)", "Liver", 350, "U/L", 10, 40],
+	["Bilirubin Total", "Liver", 300, "mg/dL", 0.1, 1.2],
+	["TSH", "Thyroid", 500, "mIU/L", 0.4, 4],
+	["Vitamin D", "Vitamins", 1200, "ng/mL", 30, 100],
+	["Vitamin B12", "Vitamins", 900, "pg/mL", 200, 900],
+	["CRP", "Inflammation", 500, "mg/L", 0, 10],
+	["Sodium", "Electrolytes", 200, "mmol/L", 135, 145],
+	["Potassium", "Electrolytes", 200, "mmol/L", 3.5, 5.1],
 ];
-const BED_RATE = { GENERAL: 1500, ICU: 9000, PRIVATE: 5000, MATERNITY: 3500, PEDIATRIC: 2500 };
+const BED_RATES = {
+	GENERAL: 1500,
+	ICU: 9000,
+	PRIVATE: 5000,
+	MATERNITY: 3500,
+	PEDIATRIC: 2500,
+};
 
-// ───────────── main ─────────────
+const TABLES_WITH_ID = [
+	"departments", "specializations", "doctors", "nurses", "wards", "beds",
+	"patients", "insurance_providers", "patient_insurances", "appointments",
+	"diagnoses", "appointment_diagnoses", "admissions", "manufacturers",
+	"medicines", "prescriptions", "prescription_items", "lab_tests",
+	"lab_orders", "lab_results", "bills", "bill_items", "payments",
+];
+
+const personName = () => [pick(FIRST_NAMES), pick(LAST_NAMES)];
+const phoneNumber = () => `9${int(100000000, 999999999)}`;
+
 async function main() {
-  console.log('Resetting tables...');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${TABLES.join(', ')} RESTART IDENTITY CASCADE`);
+	const { client, database } = await connectPracticeDatabase(
+		"HOSPITAL_DATABASE_URL",
+	);
+	console.log(`Rebuilding the "${database}" practice database...`);
+	await resetAndApplySchema(client, path.join(directory, "schema.sql"));
 
-  console.log('Seeding...');
+	const departments = DEPARTMENTS.map((name, index) => ({
+		id: index + 1,
+		name,
+		floor: (index % 5) + 1,
+		head_doctor_id: null,
+	}));
+	await insertObjects(client, "departments", departments);
 
-  // Departments & doctors
-  const departments = DEPARTMENTS.map((name, i) => ({ id: i + 1, name, floor: (i % 5) + 1, head_doctor_id: null }));
-  await insert('department', departments);
+	const specializations = SPECIALIZATIONS.map((name, index) => ({
+		id: index + 1,
+		name,
+		description: `${name} services and procedures`,
+	}));
+	await insertObjects(client, "specializations", specializations);
 
-  const specializations = SPECIALIZATIONS.map((name, i) => ({ id: i + 1, name, description: `${name} services and procedures` }));
-  await insert('specialization', specializations);
+	const doctors = Array.from({ length: 50 }, (_, index) => {
+		const id = index + 1;
+		const [first_name, last_name] = personName();
+		return {
+			id,
+			department_id: id <= 10 ? id : pick(departments).id,
+			supervisor_id: id <= 10 ? null : int(1, 10),
+			first_name,
+			last_name,
+			email: `doctor${id}@citycare.test`,
+			phone: phoneNumber(),
+			license_number: `MCI-${100000 + id}`,
+			hire_date: addDays(NOW, -int(30, 7000)),
+			salary: money(80000, 400000),
+			consultation_fee: money(300, 2500),
+			is_active: chance(0.95),
+		};
+	});
+	await insertObjects(client, "doctors", doctors);
 
-  // first 10 doctors are senior (one per department), the rest report to one of them
-  const doctors = range(50).map((id) => ({
-    id,
-    department_id: id <= 10 ? id : pick(departments).id,
-    supervisor_id: id <= 10 ? null : int(1, 10),
-    first_name: faker.person.firstName(),
-    last_name: faker.person.lastName(),
-    email: `doctor${id}@citycare.test`,
-    phone: '9' + faker.string.numeric(9),
-    license_number: `MCI-${100000 + id}`,
-    hire_date: faker.date.past({ years: 20 }),
-    salary: money(80000, 400000),
-    consultation_fee: money(300, 2500),
-    is_active: chance(0.95),
-  }));
-  await insert('doctor', doctors);
+	// The first ten doctors are the senior consultant of their department.
+	await client.query(
+		"UPDATE departments SET head_doctor_id = id WHERE id BETWEEN 1 AND 10",
+	);
+	console.log("  department heads assigned");
 
-  for (const d of departments) {
-    await prisma.department.update({ where: { id: d.id }, data: { head_doctor_id: d.id } });
-  }
-  console.log('  ✓ department heads assigned');
+	const doctorSpecializations = [];
+	for (const doctor of doctors)
+		for (const specialization of sample(specializations, int(1, 3)))
+			doctorSpecializations.push({
+				doctor_id: doctor.id,
+				specialization_id: specialization.id,
+				certified_on: addDays(NOW, -int(365, 5400)),
+			});
+	await insertObjects(client, "doctor_specializations", doctorSpecializations);
 
-  const doctorSpecs = doctors.flatMap((d) =>
-    sample(specializations, int(1, 3)).map((s) => ({
-      doctor_id: d.id, specialization_id: s.id, certified_on: faker.date.past({ years: 15 }),
-    })),
-  );
-  await insert('doctorSpecialization', doctorSpecs);
+	const nurses = Array.from({ length: 80 }, (_, index) => {
+		const id = index + 1;
+		const [first_name, last_name] = personName();
+		return {
+			id,
+			department_id: pick(departments).id,
+			first_name,
+			last_name,
+			email: `nurse${id}@citycare.test`,
+			shift: pick(["MORNING", "EVENING", "NIGHT"]),
+			hire_date: addDays(NOW, -int(30, 4000)),
+		};
+	});
+	await insertObjects(client, "nurses", nurses);
 
-  const nurses = range(80).map((id) => ({
-    id,
-    department_id: pick(departments).id,
-    first_name: faker.person.firstName(),
-    last_name: faker.person.lastName(),
-    email: `nurse${id}@citycare.test`,
-    shift: pick(['MORNING', 'EVENING', 'NIGHT']),
-    hire_date: faker.date.past({ years: 12 }),
-  }));
-  await insert('nurse', nurses);
+	const wards = [];
+	for (const department of departments) {
+		const wardCount = int(2, 3);
+		for (let index = 1; index <= wardCount; index += 1) {
+			const type =
+				department.name === "Pediatrics"
+					? "PEDIATRIC"
+					: department.name === "Gynecology"
+						? "MATERNITY"
+						: pick(["GENERAL", "GENERAL", "ICU", "PRIVATE"]);
+			wards.push({
+				id: wards.length + 1,
+				department_id: department.id,
+				name: `${department.name} Ward ${index}`,
+				type,
+			});
+		}
+	}
+	await insertObjects(client, "wards", wards);
 
-  // Wards & beds
-  const wards = [];
-  departments.forEach((dept) => {
-    const n = int(2, 3);
-    for (let k = 1; k <= n; k++) {
-      const type = dept.name === 'Pediatrics' ? 'PEDIATRIC' : dept.name === 'Gynecology' ? 'MATERNITY' : pick(['GENERAL', 'GENERAL', 'ICU', 'PRIVATE']);
-      wards.push({ id: wards.length + 1, department_id: dept.id, name: `${dept.name} Ward ${k}`, type });
-    }
-  });
-  await insert('ward', wards);
+	const beds = [];
+	for (const ward of wards) {
+		const bedCount = int(8, 12);
+		for (let index = 1; index <= bedCount; index += 1) {
+			const rate = BED_RATES[ward.type];
+			beds.push({
+				id: beds.length + 1,
+				ward_id: ward.id,
+				bed_number: `W${ward.id}-B${index}`,
+				daily_rate: money(rate * 0.9, rate * 1.2),
+				status: weighted([
+					["AVAILABLE", 60],
+					["OCCUPIED", 35],
+					["MAINTENANCE", 5],
+				]),
+			});
+		}
+	}
+	await insertObjects(client, "beds", beds);
+	const bedById = new Map(beds.map((bed) => [bed.id, bed]));
 
-  const beds = [];
-  wards.forEach((w) => {
-    const n = int(8, 12);
-    for (let k = 1; k <= n; k++) {
-      beds.push({
-        id: beds.length + 1, ward_id: w.id, bed_number: `W${w.id}-B${k}`,
-        daily_rate: r2(BED_RATE[w.type] * faker.number.float({ min: 0.9, max: 1.2 })),
-        status: weighted([['AVAILABLE', 60], ['OCCUPIED', 35], ['MAINTENANCE', 5]]),
-      });
-    }
-  });
-  await insert('bed', beds);
-  const bedById = new Map(beds.map((b) => [b.id, b]));
+	const patients = Array.from({ length: 300 }, (_, index) => {
+		const id = index + 1;
+		const [first_name, last_name] = personName();
+		return {
+			id,
+			first_name,
+			last_name,
+			gender: weighted([
+				["MALE", 48],
+				["FEMALE", 48],
+				["OTHER", 4],
+			]),
+			date_of_birth: addDays(NOW, -int(365, 90 * 365)),
+			blood_group: pick(BLOOD_GROUPS),
+			phone: phoneNumber(),
+			email: chance(0.7) ? `patient${id}@mail.test` : null,
+			city: pick(CITIES),
+			emergency_contact_name: personName().join(" "),
+			emergency_contact_phone: phoneNumber(),
+			registered_at: addDays(NOW, -int(1, 1460)),
+		};
+	});
+	await insertObjects(client, "patients", patients);
 
-  // Patients & insurance
-  const patients = range(500).map((id) => ({
-    id,
-    first_name: faker.person.firstName(),
-    last_name: faker.person.lastName(),
-    gender: weighted([['MALE', 48], ['FEMALE', 48], ['OTHER', 4]]),
-    date_of_birth: faker.date.birthdate({ min: 1, max: 90, mode: 'age' }),
-    blood_group: pick(BLOOD),
-    phone: '9' + faker.string.numeric(9),
-    email: chance(0.7) ? `patient${id}@mail.test` : null,
-    city: pick(CITIES),
-    emergency_contact_name: faker.person.fullName(),
-    emergency_contact_phone: '9' + faker.string.numeric(9),
-    registered_at: faker.date.past({ years: 4 }),
-  }));
-  await insert('patient', patients);
+	const insuranceProviders = INSURERS.map((name, index) => ({
+		id: index + 1,
+		name,
+		contact_email: `claims@${name.toLowerCase().replace(/[^a-z]/g, "")}.test`,
+	}));
+	await insertObjects(client, "insurance_providers", insuranceProviders);
 
-  const providers = INSURERS.map((name, i) => ({ id: i + 1, name, contact_email: `claims@${name.toLowerCase().replace(/[^a-z]/g, '')}.test` }));
-  await insert('insuranceProvider', providers);
+	const patientInsurances = [];
+	for (const patient of patients) {
+		if (!chance(0.6)) continue;
+		const valid_from = addDays(NOW, -int(60, 1095));
+		patientInsurances.push({
+			id: patientInsurances.length + 1,
+			patient_id: patient.id,
+			provider_id: pick(insuranceProviders).id,
+			policy_number: `POL-${String(patientInsurances.length + 1).padStart(6, "0")}`,
+			coverage_percent: pick([50, 60, 70, 80, 90]),
+			valid_from,
+			valid_to: addDays(valid_from, pick([365, 730, 1095])),
+		});
+	}
+	await insertObjects(client, "patient_insurances", patientInsurances);
+	const insuranceByPatient = new Map();
+	for (const policy of patientInsurances) {
+		const list = insuranceByPatient.get(policy.patient_id) ?? [];
+		list.push(policy);
+		insuranceByPatient.set(policy.patient_id, list);
+	}
 
-  const insurances = [];
-  patients.forEach((p) => {
-    if (chance(0.6)) {
-      const valid_from = faker.date.past({ years: 3 });
-      insurances.push({
-        id: insurances.length + 1, patient_id: p.id, provider_id: pick(providers).id,
-        policy_number: `POL-${String(insurances.length + 1).padStart(6, '0')}`,
-        coverage_percent: pick([50, 60, 70, 80, 90]),
-        valid_from, valid_to: addDays(valid_from, pick([365, 730, 1095])),
-      });
-    }
-  });
-  await insert('patientInsurance', insurances);
-  const insByPatient = groupBy(insurances, 'patient_id');
+	const appointments = Array.from({ length: 1500 }, (_, index) => {
+		const scheduled_at = addDays(NOW, int(-730, 60));
+		return {
+			id: index + 1,
+			patient_id: pick(patients).id,
+			doctor_id: pick(doctors).id,
+			scheduled_at,
+			status:
+				scheduled_at < NOW
+					? weighted([
+							["COMPLETED", 80],
+							["CANCELLED", 12],
+							["NO_SHOW", 8],
+						])
+					: "SCHEDULED",
+			type: weighted([
+				["CONSULTATION", 50],
+				["FOLLOW_UP", 25],
+				["CHECKUP", 18],
+				["EMERGENCY", 7],
+			]),
+			reason: pick(REASONS),
+		};
+	});
+	await insertObjects(client, "appointments", appointments);
+	const completedAppointments = appointments.filter(
+		(appointment) => appointment.status === "COMPLETED",
+	);
 
-  // Appointments, diagnoses
-  const appointments = range(3000).map((id) => {
-    const scheduled_at = faker.date.between({ from: addDays(NOW, -730), to: addDays(NOW, 60) });
-    const status = scheduled_at < NOW ? weighted([['COMPLETED', 80], ['CANCELLED', 12], ['NO_SHOW', 8]]) : 'SCHEDULED';
-    return {
-      id, patient_id: pick(patients).id, doctor_id: pick(doctors).id, scheduled_at, status,
-      type: weighted([['CONSULTATION', 50], ['FOLLOW_UP', 25], ['CHECKUP', 18], ['EMERGENCY', 7]]),
-      reason: pick(REASONS),
-    };
-  });
-  await insert('appointment', appointments);
-  const completed = appointments.filter((a) => a.status === 'COMPLETED');
+	const diagnoses = DIAGNOSES.map(([icd_code, name, category], index) => ({
+		id: index + 1,
+		icd_code,
+		name,
+		category,
+	}));
+	await insertObjects(client, "diagnoses", diagnoses);
 
-  const diagnoses = DIAGNOSES.map(([icd_code, name, category], i) => ({ id: i + 1, icd_code, name, category }));
-  await insert('diagnosis', diagnoses);
+	const appointmentDiagnoses = [];
+	for (const appointment of completedAppointments) {
+		if (!chance(0.7)) continue;
+		for (const diagnosis of sample(diagnoses, int(1, 2)))
+			appointmentDiagnoses.push({
+				id: appointmentDiagnoses.length + 1,
+				appointment_id: appointment.id,
+				diagnosis_id: diagnosis.id,
+				severity: weighted([
+					["MILD", 50],
+					["MODERATE", 35],
+					["SEVERE", 15],
+				]),
+				notes: chance(0.4) ? "Follow-up advised after two weeks." : null,
+			});
+	}
+	await insertObjects(client, "appointment_diagnoses", appointmentDiagnoses);
 
-  const apptDiagnoses = [];
-  completed.forEach((a) => {
-    if (chance(0.7)) {
-      sample(diagnoses, int(1, 2)).forEach((d) =>
-        apptDiagnoses.push({
-          id: apptDiagnoses.length + 1, appointment_id: a.id, diagnosis_id: d.id,
-          severity: weighted([['MILD', 50], ['MODERATE', 35], ['SEVERE', 15]]),
-          notes: chance(0.4) ? faker.lorem.sentence() : null,
-        }),
-      );
-    }
-  });
-  await insert('appointmentDiagnosis', apptDiagnoses);
+	const admissions = Array.from({ length: 200 }, (_, index) => {
+		const admitted_at = addDays(NOW, int(-700, -1));
+		const stillAdmitted = admitted_at > addDays(NOW, -10) && chance(0.5);
+		return {
+			id: index + 1,
+			patient_id: pick(patients).id,
+			bed_id: pick(beds).id,
+			doctor_id: pick(doctors).id,
+			admitted_at,
+			discharged_at: stillAdmitted
+				? null
+				: capNow(addDays(admitted_at, int(1, 14)), NOW),
+			status: stillAdmitted
+				? "ADMITTED"
+				: weighted([
+						["DISCHARGED", 92],
+						["TRANSFERRED", 8],
+					]),
+			reason: pick(REASONS),
+		};
+	});
+	await insertObjects(client, "admissions", admissions);
 
-  // Admissions
-  const admissions = range(300).map((id) => {
-    const admitted_at = faker.date.between({ from: addDays(NOW, -700), to: addDays(NOW, -1) });
-    const stillIn = admitted_at > addDays(NOW, -10) && chance(0.5);
-    return {
-      id, patient_id: pick(patients).id, bed_id: pick(beds).id, doctor_id: pick(doctors).id,
-      admitted_at,
-      discharged_at: stillIn ? null : cap(addDays(admitted_at, int(1, 14))),
-      status: stillIn ? 'ADMITTED' : weighted([['DISCHARGED', 92], ['TRANSFERRED', 8]]),
-      reason: pick(REASONS),
-    };
-  });
-  await insert('admission', admissions);
+	const admissionNurses = [];
+	for (const admission of admissions)
+		for (const nurse of sample(nurses, int(2, 3)))
+			admissionNurses.push({
+				admission_id: admission.id,
+				nurse_id: nurse.id,
+			});
+	await insertObjects(client, "admission_nurses", admissionNurses);
 
-  const admissionNurses = admissions.flatMap((a) =>
-    sample(nurses, int(2, 3)).map((n) => ({ admission_id: a.id, nurse_id: n.id })),
-  );
-  await insert('admissionNurse', admissionNurses);
+	const manufacturers = Array.from({ length: 10 }, (_, index) => ({
+		id: index + 1,
+		name: `${pick(["Sun", "Cipla", "Dr Reddy", "Zydus", "Torrent", "Lupin"])} Pharma ${index + 1}`,
+		country: pick(["India", "USA", "Germany", "Switzerland", "UK"]),
+	}));
+	await insertObjects(client, "manufacturers", manufacturers);
 
-  // Pharmacy
-  const manufacturers = range(10).map((id) => ({ id, name: `${faker.company.name()} Pharma ${id}`, country: pick(['India', 'USA', 'Germany', 'Switzerland', 'UK']) }));
-  await insert('manufacturer', manufacturers);
+	const medicines = [];
+	for (const generic of GENERICS)
+		for (const strength of STRENGTHS)
+			medicines.push({
+				id: medicines.length + 1,
+				manufacturer_id: pick(manufacturers).id,
+				name: `${generic} ${strength}`,
+				form: generic.startsWith("Insulin")
+					? "INJECTION"
+					: pick(["TABLET", "CAPSULE", "SYRUP", "TABLET"]),
+				price: money(5, 500),
+			});
+	await insertObjects(client, "medicines", medicines);
+	const medicineById = new Map(
+		medicines.map((medicine) => [medicine.id, medicine]),
+	);
 
-  const medicines = [];
-  GENERICS.forEach((g) =>
-    STRENGTHS.forEach((s) =>
-      medicines.push({
-        id: medicines.length + 1, manufacturer_id: pick(manufacturers).id, name: `${g} ${s}`,
-        form: g.startsWith('Insulin') ? 'INJECTION' : pick(['TABLET', 'CAPSULE', 'SYRUP', 'TABLET']),
-        price: money(5, 500),
-      }),
-    ),
-  );
-  await insert('medicine', medicines);
-  const medById = new Map(medicines.map((m) => [m.id, m]));
+	const prescriptions = [];
+	const prescriptionItems = [];
+	for (const appointment of completedAppointments) {
+		if (!chance(0.6)) continue;
+		const prescriptionId = prescriptions.length + 1;
+		prescriptions.push({
+			id: prescriptionId,
+			appointment_id: appointment.id,
+			patient_id: appointment.patient_id,
+			doctor_id: appointment.doctor_id,
+			issued_at: appointment.scheduled_at,
+			notes: chance(0.3) ? "Take medicines after meals." : null,
+		});
+		for (const medicine of sample(medicines, int(1, 4)))
+			prescriptionItems.push({
+				id: prescriptionItems.length + 1,
+				prescription_id: prescriptionId,
+				medicine_id: medicine.id,
+				dosage: pick(["1-0-1", "1-1-1", "0-0-1", "1-0-0"]),
+				duration_days: pick([3, 5, 7, 10, 14, 30]),
+				quantity: int(6, 60),
+			});
+	}
+	await insertObjects(client, "prescriptions", prescriptions);
+	await insertObjects(client, "prescription_items", prescriptionItems);
 
-  const prescriptions = [];
-  const prescriptionItems = [];
-  completed.forEach((a) => {
-    if (chance(0.6)) {
-      const id = prescriptions.length + 1;
-      prescriptions.push({ id, appointment_id: a.id, patient_id: a.patient_id, doctor_id: a.doctor_id, issued_at: a.scheduled_at, notes: chance(0.3) ? faker.lorem.sentence() : null });
-      sample(medicines, int(1, 4)).forEach((m) =>
-        prescriptionItems.push({
-          id: prescriptionItems.length + 1, prescription_id: id, medicine_id: m.id,
-          dosage: pick(['1-0-1', '1-1-1', '0-0-1', '1-0-0']), duration_days: pick([3, 5, 7, 10, 14, 30]), quantity: int(6, 60),
-        }),
-      );
-    }
-  });
-  await insert('prescription', prescriptions);
-  await insert('prescriptionItem', prescriptionItems);
+	const labTests = LAB_TESTS.map(
+		([name, category, price, unit, ref_min, ref_max], index) => ({
+			id: index + 1,
+			name,
+			category,
+			price,
+			unit,
+			ref_min,
+			ref_max,
+		}),
+	);
+	await insertObjects(client, "lab_tests", labTests);
+	const labTestById = new Map(labTests.map((test) => [test.id, test]));
 
-  // Laboratory
-  const labTests = LAB_TESTS.map(([name, category, price, unit, ref_min, ref_max], i) => ({ id: i + 1, name, category, price, unit, ref_min, ref_max }));
-  await insert('labTest', labTests);
-  const labById = new Map(labTests.map((t) => [t.id, t]));
+	const labOrders = [];
+	const labResults = [];
+	const addLabOrder = ({
+		labTest,
+		doctorId,
+		appointmentId = null,
+		admissionId = null,
+		orderedAt,
+	}) => {
+		const id = labOrders.length + 1;
+		const status = weighted([
+			["COMPLETED", 90],
+			["ORDERED", 5],
+			["CANCELLED", 5],
+		]);
+		labOrders.push({
+			id,
+			lab_test_id: labTest.id,
+			doctor_id: doctorId,
+			appointment_id: appointmentId,
+			admission_id: admissionId,
+			status,
+			ordered_at: orderedAt,
+		});
+		if (status !== "COMPLETED") return;
 
-  const labOrders = [];
-  const labResults = [];
-  const addLabOrder = (test, doctor_id, appointment_id, admission_id, ordered_at) => {
-    const id = labOrders.length + 1;
-    const status = weighted([['COMPLETED', 90], ['ORDERED', 5], ['CANCELLED', 5]]);
-    labOrders.push({ id, lab_test_id: test.id, doctor_id, appointment_id, admission_id, status, ordered_at });
-    if (status === 'COMPLETED') {
-      const min = Number(test.ref_min), max = Number(test.ref_max);
-      const value = chance(0.25) ? r2(chance(0.5) ? min * 0.6 : max * 1.5) : money(min, max);
-      labResults.push({ id: labResults.length + 1, lab_order_id: id, result_value: value, is_abnormal: value < min || value > max, resulted_at: cap(addDays(ordered_at, 1)) });
-    }
-  };
-  completed.forEach((a) => {
-    if (chance(0.35)) sample(labTests, int(1, 2)).forEach((t) => addLabOrder(t, a.doctor_id, a.id, null, a.scheduled_at));
-  });
-  admissions.forEach((a) => sample(labTests, int(1, 3)).forEach((t) => addLabOrder(t, a.doctor_id, null, a.id, a.admitted_at)));
-  await insert('labOrder', labOrders);
-  await insert('labResult', labResults);
+		const { ref_min, ref_max } = labTest;
+		const value = chance(0.25)
+			? Math.round(
+					(chance(0.5) ? ref_min * 0.6 : ref_max * 1.5) * 100,
+				) / 100
+			: money(ref_min, ref_max);
+		labResults.push({
+			id: labResults.length + 1,
+			lab_order_id: id,
+			result_value: value,
+			is_abnormal: value < ref_min || value > ref_max,
+			resulted_at: capNow(addDays(orderedAt, 1), NOW),
+		});
+	};
 
-  // Billing
-  const doctorById = new Map(doctors.map((d) => [d.id, d]));
-  const rxByAppt = new Map(prescriptions.map((p) => [p.appointment_id, p.id]));
-  const rxItemsByRx = groupBy(prescriptionItems, 'prescription_id');
-  const labByAppt = groupBy(labOrders, 'appointment_id');
-  const labByAdm = groupBy(labOrders, 'admission_id');
+	for (const appointment of completedAppointments)
+		if (chance(0.35))
+			for (const labTest of sample(labTests, int(1, 2)))
+				addLabOrder({
+					labTest,
+					doctorId: appointment.doctor_id,
+					appointmentId: appointment.id,
+					orderedAt: appointment.scheduled_at,
+				});
+	for (const admission of admissions)
+		for (const labTest of sample(labTests, int(1, 3)))
+			addLabOrder({
+				labTest,
+				doctorId: admission.doctor_id,
+				admissionId: admission.id,
+				orderedAt: admission.admitted_at,
+			});
+	await insertObjects(client, "lab_orders", labOrders);
+	await insertObjects(client, "lab_results", labResults);
 
-  const bills = [], billItems = [], payments = [];
-  const labItems = (orders = []) =>
-    orders.filter((o) => o.status === 'COMPLETED').map((o) => {
-      const t = labById.get(o.lab_test_id);
-      return { item_type: 'LAB_TEST', description: t.name, quantity: 1, unit_price: t.price, amount: t.price };
-    });
+	const doctorFeeById = new Map(
+		doctors.map((doctor) => [doctor.id, doctor.consultation_fee]),
+	);
+	const prescriptionByAppointment = new Map(
+		prescriptions.map((prescription) => [
+			prescription.appointment_id,
+			prescription,
+		]),
+	);
+	const itemsByPrescription = new Map();
+	for (const item of prescriptionItems) {
+		const list = itemsByPrescription.get(item.prescription_id) ?? [];
+		list.push(item);
+		itemsByPrescription.set(item.prescription_id, list);
+	}
+	const groupLabOrders = (key) => {
+		const grouped = new Map();
+		for (const order of labOrders) {
+			if (order[key] == null) continue;
+			const list = grouped.get(order[key]) ?? [];
+			list.push(order);
+			grouped.set(order[key], list);
+		}
+		return grouped;
+	};
+	const labOrdersByAppointment = groupLabOrders("appointment_id");
+	const labOrdersByAdmission = groupLabOrders("admission_id");
 
-  const addBill = ({ patient_id, appointment_id = null, admission_id = null, issued_at, items }) => {
-    const id = bills.length + 1;
-    const total = r2(items.reduce((s, i) => s + i.amount, 0));
-    const ins = (insByPatient.get(patient_id) || []).find((i) => i.valid_from <= issued_at && i.valid_to >= issued_at);
-    const covered = ins ? r2((total * ins.coverage_percent) / 100) : 0;
-    const payable = r2(total - covered);
-    const status = weighted([['PAID', 70], ['PARTIAL', 15], ['PENDING', 15]]);
-    bills.push({ id, patient_id, appointment_id, admission_id, patient_insurance_id: ins ? ins.id : null, total_amount: total, insurance_covered: covered, status, issued_at });
-    items.forEach((i) => billItems.push({ id: billItems.length + 1, bill_id: id, ...i }));
+	const bills = [];
+	const billItems = [];
+	const payments = [];
+	const addPayment = (billId, amount, method, paidAt) => {
+		if (amount <= 0) return;
+		payments.push({
+			id: payments.length + 1,
+			bill_id: billId,
+			amount: Math.round(amount * 100) / 100,
+			method,
+			paid_at: capNow(paidAt, NOW),
+		});
+	};
+	const labItems = (orders = []) =>
+		orders
+			.filter((order) => order.status === "COMPLETED")
+			.map((order) => {
+				const labTest = labTestById.get(order.lab_test_id);
+				return {
+					item_type: "LAB_TEST",
+					description: labTest.name,
+					quantity: 1,
+					unit_price: labTest.price,
+					amount: labTest.price,
+				};
+			});
+	const addBill = ({
+		patientId,
+		appointmentId = null,
+		admissionId = null,
+		issuedAt,
+		items,
+	}) => {
+		const id = bills.length + 1;
+		const total = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+		const policy = (insuranceByPatient.get(patientId) ?? []).find(
+			(candidate) =>
+				candidate.valid_from <= issuedAt && candidate.valid_to >= issuedAt,
+		);
+		const covered = policy
+			? Math.round(((total * policy.coverage_percent) / 100) * 100) / 100
+			: 0;
+		const payable = Math.round((total - covered) * 100) / 100;
+		const status = weighted([
+			["PAID", 70],
+			["PARTIAL", 15],
+			["PENDING", 15],
+		]);
+		bills.push({
+			id,
+			patient_id: patientId,
+			appointment_id: appointmentId,
+			admission_id: admissionId,
+			patient_insurance_id: policy ? policy.id : null,
+			total_amount: total,
+			insurance_covered: covered,
+			status,
+			issued_at: issuedAt,
+		});
+		for (const item of items)
+			billItems.push({ id: billItems.length + 1, bill_id: id, ...item });
 
-    const pay = (amount, method, paid_at) => payments.push({ id: payments.length + 1, bill_id: id, amount, method, paid_at: cap(paid_at) });
-    if (status !== 'PENDING') {
-      if (covered > 0) pay(covered, 'INSURANCE', addDays(issued_at, int(3, 20)));
-      const patientPays = status === 'PAID' ? payable : r2(payable * 0.5);
-      if (patientPays > 0) pay(patientPays, pick(['CASH', 'CARD', 'UPI']), addDays(issued_at, int(0, 10)));
-    }
-  };
+		if (status === "PENDING") return;
+		if (covered > 0)
+			addPayment(id, covered, "INSURANCE", addDays(issuedAt, int(3, 20)));
+		const patientPays =
+			status === "PAID" ? payable : Math.round(payable * 0.5 * 100) / 100;
+		addPayment(id, patientPays, pick(["CASH", "CARD", "UPI"]), addDays(issuedAt, int(0, 10)));
+	};
 
-  completed.forEach((a) => {
-    const items = [{ item_type: 'CONSULTATION', description: 'Doctor consultation', quantity: 1, unit_price: doctorById.get(a.doctor_id).consultation_fee, amount: doctorById.get(a.doctor_id).consultation_fee }];
-    const rx = rxByAppt.get(a.id);
-    (rxItemsByRx.get(rx) || []).forEach((pi) => {
-      const m = medById.get(pi.medicine_id);
-      items.push({ item_type: 'MEDICINE', description: m.name, quantity: pi.quantity, unit_price: m.price, amount: r2(m.price * pi.quantity) });
-    });
-    items.push(...labItems(labByAppt.get(a.id)));
-    addBill({ patient_id: a.patient_id, appointment_id: a.id, issued_at: a.scheduled_at, items });
-  });
+	for (const appointment of completedAppointments) {
+		const consultationFee = doctorFeeById.get(appointment.doctor_id);
+		const items = [
+			{
+				item_type: "CONSULTATION",
+				description: "Doctor consultation",
+				quantity: 1,
+				unit_price: consultationFee,
+				amount: consultationFee,
+			},
+		];
+		const prescription = prescriptionByAppointment.get(appointment.id);
+		for (const item of itemsByPrescription.get(prescription?.id) ?? []) {
+			const medicine = medicineById.get(item.medicine_id);
+			items.push({
+				item_type: "MEDICINE",
+				description: medicine.name,
+				quantity: item.quantity,
+				unit_price: medicine.price,
+				amount: Math.round(medicine.price * item.quantity * 100) / 100,
+			});
+		}
+		items.push(...labItems(labOrdersByAppointment.get(appointment.id)));
+		addBill({
+			patientId: appointment.patient_id,
+			appointmentId: appointment.id,
+			issuedAt: appointment.scheduled_at,
+			items,
+		});
+	}
 
-  admissions.filter((a) => a.discharged_at).forEach((a) => {
-    const days = Math.max(1, Math.ceil((a.discharged_at - a.admitted_at) / 86400000));
-    const rate = bedById.get(a.bed_id).daily_rate;
-    const items = [{ item_type: 'ROOM_CHARGE', description: `Room charges (${days} days)`, quantity: days, unit_price: rate, amount: r2(rate * days) }];
-    if (chance(0.5)) { const p = money(5000, 150000); items.push({ item_type: 'PROCEDURE', description: 'Surgical / medical procedure', quantity: 1, unit_price: p, amount: p }); }
-    items.push(...labItems(labByAdm.get(a.id)));
-    addBill({ patient_id: a.patient_id, admission_id: a.id, issued_at: a.discharged_at, items });
-  });
+	for (const admission of admissions.filter((row) => row.discharged_at)) {
+		const days = Math.max(
+			1,
+			Math.ceil((admission.discharged_at - admission.admitted_at) / 86_400_000),
+		);
+		const rate = bedById.get(admission.bed_id).daily_rate;
+		const items = [
+			{
+				item_type: "ROOM_CHARGE",
+				description: `Room charges (${days} days)`,
+				quantity: days,
+				unit_price: rate,
+				amount: Math.round(rate * days * 100) / 100,
+			},
+		];
+		if (chance(0.5)) {
+			const procedurePrice = money(5000, 150000);
+			items.push({
+				item_type: "PROCEDURE",
+				description: "Surgical / medical procedure",
+				quantity: 1,
+				unit_price: procedurePrice,
+				amount: procedurePrice,
+			});
+		}
+		items.push(...labItems(labOrdersByAdmission.get(admission.id)));
+		addBill({
+			patientId: admission.patient_id,
+			admissionId: admission.id,
+			issuedAt: admission.discharged_at,
+			items,
+		});
+	}
 
-  await insert('bill', bills);
-  await insert('billItem', billItems);
-  await insert('payment', payments);
+	await insertObjects(client, "bills", bills);
+	await insertObjects(client, "bill_items", billItems);
+	await insertObjects(client, "payments", payments);
+	await syncSequences(client, TABLES_WITH_ID);
 
-  // keep auto-increment sequences in sync with the explicit ids we inserted
-  for (const t of TABLES_WITH_ID) {
-    await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), COALESCE((SELECT MAX(id) FROM ${t}), 1))`);
-  }
-  console.log('Done ✅');
+	console.log(`Done. The "${database}" practice database is ready.`);
+	await client.end();
 }
 
-main()
-  .catch((e) => { console.error(e); process.exit(1); })
-  .finally(() => prisma.$disconnect());
+main().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});

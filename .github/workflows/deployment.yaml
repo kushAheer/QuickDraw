@@ -1,17 +1,17 @@
-name: Deployment Workflow
-on: [push]
+# name: Deployment Workflow
+# on: [push]
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '22'
+# jobs:
+#   build:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v3
+#       - name: Set up Node.js
+#         uses: actions/setup-node@v3
+#         with:
+#           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install
-        working-directory: ./Backend
+#       - name: Install dependencies
+#         run: npm install
+#         working-directory: ./Backend
 

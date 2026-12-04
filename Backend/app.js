@@ -4,6 +4,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import sqlEngineRoutes from "./routes/sql_engine.routes.js";
 import questionRoutes from "./routes/question.routes.js";
+import practiceQuestionRoutes from "./routes/practice_question.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 
 dotenv.config();
@@ -21,6 +22,7 @@ app.use(cookieParser());
 app.use("/api/auth", authRoutes);
 app.use("/api/sql", sqlEngineRoutes);
 app.use("/api/questions", questionRoutes);
+app.use("/api", practiceQuestionRoutes);
 
 app.get("/", async (req, res) => {
 	res.send("Hello World!");

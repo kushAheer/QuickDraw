@@ -138,7 +138,7 @@
 	width: 24px;
 	height: 24px;
 	border-radius: 7px 7px 7px 2px;
-	color: #151a35;
+	color: var(--accent-ink);
 	background: var(--accent);
 	font-size: 16px;
 	font-style: normal;
@@ -170,37 +170,13 @@
 	font-weight: 750;
 	white-space: nowrap;
 }
-.theme-toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	padding: 7px 12px;
-	border: 1px solid var(--border);
-	border-radius: 99px;
-	color: var(--muted);
-	background: var(--panel-soft);
-	font: 700 11.5px inherit;
-	cursor: pointer;
-	transition:
-		color 0.15s,
-		border-color 0.15s,
-		background 0.15s;
-}
-.theme-toggle:hover {
-	color: var(--text);
-	border-color: var(--violet);
-}
-.theme-toggle span {
-	font-size: 13px;
-	line-height: 1;
-}
 .solve-avatar {
 	display: grid;
 	place-items: center;
 	width: 32px;
 	height: 32px;
 	border-radius: 50%;
-	color: #fff;
+	color: var(--accent-ink);
 	background: var(--violet);
 	font-size: 10.5px;
 	font-weight: 800;
@@ -362,32 +338,112 @@
 .schema-table header {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 9px 13px;
-	border-bottom: 1px solid var(--border-soft);
+	border-bottom: 1px solid transparent;
+	transition: border-color 0.15s;
 }
-.schema-table header b {
+.schema-table.open header {
+	border-bottom-color: var(--border-soft);
+}
+.schema-toggle {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	padding: 9px 13px;
+	border: 0;
+	border-radius: 11px;
+	color: var(--text);
+	background: transparent;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.15s;
+}
+.schema-table.open .schema-toggle {
+	border-radius: 11px 11px 0 0;
+}
+.schema-toggle:hover {
+	background: var(--panel);
+}
+.schema-toggle:focus-visible {
+	outline: 1px solid var(--violet);
+	outline-offset: -2px;
+}
+.schema-toggle i {
+	color: var(--faint);
+	font-size: 9px;
+	font-style: normal;
+	line-height: 1;
+	transition:
+		transform 0.15s,
+		color 0.15s;
+}
+.schema-table.open .schema-toggle i {
+	color: var(--accent);
+	transform: rotate(90deg);
+}
+.schema-toggle b {
 	color: var(--text);
 	font: 700 12.5px var(--mono);
 }
-.schema-table header span {
+.schema-toggle span {
 	color: var(--faint);
 	font-size: 10.5px;
+	white-space: nowrap;
+}
+.schema-count {
+	margin-left: auto;
 }
 .schema-table ul {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 	gap: 2px 12px;
+	max-height: 208px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	padding: 10px 13px 12px;
 	margin: 0;
 	list-style: none;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
+}
+.schema-table ul::-webkit-scrollbar {
+	width: 9px;
+}
+.schema-table ul::-webkit-scrollbar-thumb {
+	border: 2px solid transparent;
+	border-radius: 99px;
+	background: var(--border);
+	background-clip: content-box;
 }
 .schema-table li {
 	display: flex;
 	align-items: center;
 	gap: 7px;
 	font-size: 11px;
+}
+.schema-more {
+	width: 100%;
+	padding: 9px 13px;
+	border: 1px dashed var(--border);
+	border-radius: 11px;
+	color: var(--muted);
+	background: transparent;
+	font: 700 11.5px inherit;
+	cursor: pointer;
+	transition:
+		color 0.15s,
+		border-color 0.15s,
+		background 0.15s;
+}
+.schema-more:hover {
+	color: var(--text);
+	border-color: var(--violet);
+	background: var(--panel-soft);
+}
+.schema-more:focus-visible {
+	border-color: var(--violet);
+	outline: none;
 }
 .schema-table li code {
 	color: var(--code-text);
@@ -415,21 +471,28 @@
 	background: var(--violet-soft);
 }
 
+
 /* Tables */
 .table-scroll {
 	overflow: auto;
+	max-height: 340px;
+	overscroll-behavior: contain;
 	border: 1px solid var(--border);
 	border-radius: 11px;
 	background: var(--panel-soft);
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
 }
 .data-table {
 	width: 100%;
-	border-collapse: collapse;
+	border-collapse: separate;
+	border-spacing: 0;
 	font-size: 12px;
 }
 .data-table th {
 	position: sticky;
 	top: 0;
+	z-index: 1;
 	padding: 9px 13px;
 	border-bottom: 1px solid var(--border);
 	color: var(--faint);

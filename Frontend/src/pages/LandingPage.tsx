@@ -1,3 +1,4 @@
+import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/landing.css";
 
 type LandingPageProps = {
@@ -104,6 +105,7 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
 						<a href="#stories">Stories</a>
 					</nav>
 					<div className="landing-nav-actions">
+						<ThemeToggle />
 						<button type="button" className="landing-link-button" onClick={onSignIn}>
 							Log in
 						</button>

@@ -82,8 +82,22 @@ export const createQuestionService = ({
 
 	const createQuestion = async (questionData) => {
 		// A question cannot be published unless its reference answer works on its practice database.
-		await verifyReferenceQuery(questionData);
-		return (await getDb()).Questions.create({ data: questionData });
+		const verification = await verifyReferenceQuery(questionData);
+		const referenceColumns = verification.result?.columns;
+		if (!Array.isArray(referenceColumns) || referenceColumns.length === 0)
+			throw new QuestionServiceError(
+				"reference_query did not return any columns",
+				{ status: 400 },
+			);
+
+		// The expected columns are whatever the reference query returns, so a
+		// client-supplied list can never drift from the stored answer.
+		return (await getDb()).Questions.create({
+			data: {
+				...questionData,
+				expected_columns: referenceColumns.map(String).join(","),
+			},
+		});
 	};
 
 	const listQuestions = async () =>
@@ -104,6 +118,42 @@ export const createQuestionService = ({
 
 	const findQuestionById = async (questionId) =>
 		(await getDb()).Questions.findUnique({ where: { id: questionId } });
+
+	// Runs the stored answer so the learner can see what a correct output looks
+	// like. Only a preview is returned; the reference query stays server-side.
+	const getExpectedOutput = async (slug, { limit = 5 } = {}) => {
+		const question = await findQuestionBySlug(slug);
+		if (!question)
+			throw new QuestionServiceError("Question not found", { status: 404 });
+
+		const databaseName = toPracticeDatabaseName(question.practice_database_id);
+		if (!databaseName)
+			throw new QuestionServiceError(
+				"Question has an unsupported practice database",
+				{ status: 422 },
+			);
+
+		const expected = await executeQuery({
+			databaseName,
+			query: question.reference_query,
+			timeoutMs: question.time_limit_ms,
+		});
+		if (expected.status !== "SUCCESS")
+			throw new QuestionServiceError(
+				"Question reference query is no longer valid",
+				{ status: 422, details: { verification: expected.status } },
+			);
+
+		const result = expected.result ?? {};
+		const rows = Array.isArray(result.rows) ? result.rows : [];
+		return {
+			columns: Array.isArray(result.columns)
+				? result.columns.map(String)
+				: [],
+			rows: rows.slice(0, limit),
+			rowCount: rows.length,
+		};
+	};
 
 	const submitQuery = async ({ questionId, userId, submittedQuery }) => {
 		const db = await getDb();
@@ -159,6 +209,7 @@ export const createQuestionService = ({
 		listQuestions,
 		findQuestionBySlug,
 		findQuestionById,
+		getExpectedOutput,
 		submitQuery,
 		verifyReferenceQuery,
 	};

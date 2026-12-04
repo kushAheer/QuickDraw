@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { SqlEditor } from "../components/editor/SqlEditor";
 import { questionApi } from "../services/questionApi";
 import { sqlApi } from "../services/sqlApi";
-import type { QueryOutcome, SolveQuestion } from "../types/question";
+import type {
+	ExpectedOutputResponse,
+	QueryOutcome,
+	SolveQuestion,
+} from "../types/question";
+import { ThemeToggle, useTheme } from "../theme/ThemeContext";
 import "../styles/solve.css";
 
-type Theme = "dark" | "light";
 type RunState = "idle" | "running" | "success" | "error";
 type ResultTable = { columns: string[]; rows: unknown[][] };
 
-const THEME_STORAGE_KEY = "quickdraw-theme";
+const TABLE_PREVIEW_LIMIT = 5;
 
 const sampleQuestion: SolveQuestion = {
 	number: "04",
@@ -66,16 +70,27 @@ const sampleQuestion: SolveQuestion = {
 	sample: true,
 };
 
-const readTheme = (): Theme =>
-	window.localStorage.getItem(THEME_STORAGE_KEY) === "light"
-		? "light"
-		: "dark";
-
 const formatCell = (value: unknown) => {
 	if (value === null || value === undefined) return "NULL";
 	if (typeof value === "object") return JSON.stringify(value);
 	return String(value);
 };
+
+// The reference output arrives as row objects keyed by column name, while the
+// panel renders positional rows.
+const toExpectedRows = (
+	columns: string[],
+	rows: ExpectedOutputResponse["rows"],
+): (string | number | null)[][] =>
+	(rows ?? []).map((row) =>
+		Array.isArray(row)
+			? row
+			: columns.map(
+					(column) =>
+						(row as Record<string, string | number | null>)?.[column] ??
+						null,
+				),
+	);
 
 function toTable(result: unknown): ResultTable {
 	if (Array.isArray(result)) {
@@ -120,11 +135,12 @@ function toTable(result: unknown): ResultTable {
 
 export function SolvePage() {
 	const navigate = useNavigate();
-	const exit = () => navigate("/dashboard");
+	const { slug } = useParams<{ slug?: string }>();
+	const exit = () => navigate(slug ? "/practice" : "/dashboard");
 	const [question, setQuestion] = useState<SolveQuestion>(sampleQuestion);
 	const [loadingQuestion, setLoadingQuestion] = useState(true);
 	const queryEdited = useRef(false);
-	const [theme, setTheme] = useState<Theme>(readTheme);
+	const { theme } = useTheme();
 	const [query, setQuery] = useState(question.starterQuery);
 	const [runState, setRunState] = useState<RunState>("idle");
 	const [result, setResult] = useState<ResultTable>({
@@ -134,19 +150,65 @@ export function SolvePage() {
 	const [message, setMessage] = useState("");
 	const [elapsed, setElapsed] = useState<number | null>(null);
 	const [revealedHints, setRevealedHints] = useState<number[]>([]);
-
-	useEffect(() => {
-		window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-	}, [theme]);
+	const [expectedStatus, setExpectedStatus] = useState<
+		"loading" | "ready" | "error"
+	>("ready");
+	// Table names in the schema act as dropdowns; columns start collapsed.
+	const [openTables, setOpenTables] = useState<string[]>([]);
+	// A long catalogue lists the first tables and hides the rest behind a button.
+	const [showAllTables, setShowAllTables] = useState(false);
 
 	useEffect(() => {
 		let active = true;
-		questionApi
-			.latest()
+		// A slug in the URL means the practice list sent the learner here for
+		// that question; without one the solver stays a playground.
+		const load = slug
+			? questionApi.getSolveBySlug(slug)
+			: questionApi.latest();
+		queryEdited.current = false;
+		setLoadingQuestion(Boolean(slug));
+		setExpectedStatus("ready");
+		load
 			.then((stored) => {
 				if (!active || !stored) return;
 				setQuestion(stored);
-				if (!queryEdited.current) setQuery(stored.starterQuery);
+				setQuery(stored.starterQuery);
+				setRunState("idle");
+				setResult({ columns: [], rows: [] });
+				setMessage("");
+				setElapsed(null);
+				setRevealedHints([]);
+				setOpenTables([]);
+				setShowAllTables(false);
+				if (!stored.slug) return;
+
+				// The answer never reaches the browser, so the API runs the stored
+				// reference query and returns a preview of its rows instead.
+				setExpectedStatus("loading");
+				questionApi
+					.expectedOutput(stored.slug)
+					.then((expected) => {
+						if (!active) return;
+						setQuestion((current) =>
+							current.slug === stored.slug
+								? {
+										...current,
+										expected: {
+											...current.expected,
+											columns: expected.columns,
+											rows: toExpectedRows(
+												expected.columns,
+												expected.rows,
+											),
+										},
+									}
+								: current,
+						);
+						setExpectedStatus("ready");
+					})
+					.catch(() => {
+						if (active) setExpectedStatus("error");
+					});
 			})
 			.catch(() => {
 				// No stored question, or the API is unreachable: keep the sample.
@@ -157,7 +219,7 @@ export function SolvePage() {
 		return () => {
 			active = false;
 		};
-	}, []);
+	}, [slug]);
 
 	const runQuery = async () => {
 		if (runState === "running") return;
@@ -216,6 +278,19 @@ export function SolvePage() {
 				: [...hints, index],
 		);
 
+	const toggleTable = (name: string) =>
+		setOpenTables((tables) =>
+			tables.includes(name)
+				? tables.filter((table) => table !== name)
+				: [...tables, name],
+		);
+
+
+	const visibleTables = showAllTables
+		? question.tables
+		: question.tables.slice(0, TABLE_PREVIEW_LIMIT);
+	const hiddenTableCount = question.tables.length - visibleTables.length;
+
 	const runLabel =
 		runState === "running"
 			? "Running"
@@ -255,20 +330,7 @@ export function SolvePage() {
 				</div>
 				<div className="solve-header-actions">
 					<span className="solve-streak">♨ 7 day streak</span>
-					<button
-						type="button"
-						className="theme-toggle"
-						onClick={() =>
-							setTheme(theme === "dark" ? "light" : "dark")
-						}
-						aria-pressed={theme === "light"}
-						aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-					>
-						<span aria-hidden="true">
-							{theme === "dark" ? "☀" : "☾"}
-						</span>
-						{theme === "dark" ? "Light" : "Dark"}
-					</button>
+					<ThemeToggle />
 					<span className="solve-avatar" aria-hidden="true">
 						AS
 					</span>
@@ -324,64 +386,150 @@ export function SolvePage() {
 									database yet.
 								</p>
 							)}
-							{question.tables.map((table) => (
-								<article
-									className="schema-table"
-									key={table.name}
+							{visibleTables.map((table) => {
+								const tableOpen = openTables.includes(table.name);
+								return (
+									<article
+										className={
+											tableOpen
+												? "schema-table open"
+												: "schema-table"
+										}
+										key={table.name}
+									>
+										<header>
+											<button
+												type="button"
+												className="schema-toggle"
+												onClick={() => toggleTable(table.name)}
+												aria-expanded={tableOpen}
+												title={`${tableOpen ? "Hide" : "Show"} ${table.name} columns`}
+											>
+												<i aria-hidden="true">▸</i>
+												<b>{table.name}</b>
+												<span className="schema-count">
+													{table.columns.length}{" "}
+													{table.columns.length === 1
+														? "column"
+														: "columns"}
+												</span>
+												{table.rows && <span>{table.rows}</span>}
+											</button>
+										</header>
+										{tableOpen && (
+											<ul>
+												{table.columns.map((column) => (
+													<li key={column.name}>
+														<code>{column.name}</code>
+														<span>{column.type}</span>
+														{column.key && (
+															<em className={column.key}>
+																{column.key}
+															</em>
+														)}
+													</li>
+												))}
+											</ul>
+										)}
+									</article>
+								);
+							})}
+							{question.tables.length > TABLE_PREVIEW_LIMIT && (
+								<button
+									type="button"
+									className="schema-more"
+									onClick={() => setShowAllTables((shown) => !shown)}
+									aria-expanded={showAllTables}
 								>
-									<header>
-										<b>{table.name}</b>
-										{table.rows && <span>{table.rows}</span>}
-									</header>
-									<ul>
-										{table.columns.map((column) => (
-											<li key={column.name}>
-												<code>{column.name}</code>
-												<span>{column.type}</span>
-												{column.key && (
-													<em className={column.key}>
-														{column.key}
-													</em>
-												)}
-											</li>
-										))}
-									</ul>
-								</article>
-							))}
+									{showAllTables
+										? "Show fewer tables"
+										: `Show ${hiddenTableCount} more tables`}
+								</button>
+							)}
 						</div>
 					</div>
 
 					<div className="question-block">
 						<div className="block-heading">
 							<h2>Expected output</h2>
-							<span>{question.expected.note}</span>
+							<span>
+								{expectedStatus === "loading"
+									? "Running the reference query…"
+									: expectedStatus === "error"
+										? "Reference query unavailable"
+										: `${question.expected.rows.length} ${
+												question.expected.rows.length === 1
+													? "row"
+													: "rows"
+											} · ${question.expected.note}`}
+							</span>
 						</div>
-						<div className="table-scroll">
-							<table className="data-table expected-table">
-								<thead>
-									<tr>
-										{question.expected.columns.map(
-											(column) => (
-												<th key={column}>{column}</th>
-											),
-										)}
-									</tr>
-								</thead>
-								<tbody>
-									{question.expected.rows.map(
-										(row, rowIndex) => (
-											<tr key={rowIndex}>
-												{row.map((cell, cellIndex) => (
-													<td key={cellIndex}>
-														{cell}
-													</td>
-												))}
+
+						{expectedStatus === "loading" && (
+							<p className="schema-empty">
+								Running the reference query against{" "}
+								{question.database}…
+							</p>
+						)}
+
+						{expectedStatus === "error" && (
+							<p className="schema-empty">
+								The reference query could not be run, so the expected
+								rows are unavailable right now.
+							</p>
+						)}
+
+						{expectedStatus === "ready" &&
+							(question.expected.columns.length === 0 ? (
+								<p className="schema-empty">
+									This question has no expected columns yet.
+								</p>
+							) : (
+								<div className="table-scroll">
+									<table className="data-table expected-table">
+										<thead>
+											<tr>
+												{question.expected.columns.map(
+													(column) => (
+														<th key={column}>
+															{column}
+														</th>
+													),
+												)}
 											</tr>
-										),
-									)}
-								</tbody>
-							</table>
-						</div>
+										</thead>
+										<tbody>
+											{question.expected.rows.map(
+												(row, rowIndex) => (
+													<tr key={rowIndex}>
+														{row.map(
+															(cell, cellIndex) => (
+																<td
+																	key={
+																		cellIndex
+																	}
+																	className={
+																		cell ===
+																		null ||
+																		cell ===
+																			undefined
+																			? "null-cell"
+																			: undefined
+																	}
+																>
+																	{formatCell(
+																		cell,
+																	)}
+																</td>
+															),
+														)}
+													</tr>
+												),
+											)}
+										</tbody>
+									</table>
+								</div>
+							))}
 					</div>
 
 					<div className="question-block">
@@ -577,6 +725,7 @@ export function SolvePage() {
 					</div>
 				</section>
 			</main>
+
 		</div>
 	);
 }

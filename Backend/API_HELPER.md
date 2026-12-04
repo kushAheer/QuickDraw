@@ -149,14 +149,13 @@ Request body:
 	"hints": "Use a date range in the WHERE clause.",
 	"reference_query": "SELECT * FROM patients WHERE admitted_at >= '2024-01-01' AND admitted_at < '2025-01-01'",
 	"evaluation_type": "ORDERED",
-	"expected_columns": "id,name,admitted_at",
 	"time_limit_ms": 1000,
 	"memory_limit_ms": 65536,
 	"rating": 0
 }
 ```
 
-Required fields are every field shown above except `rating`, which defaults to `0`. `practice_database_id` must be `1` (`hospital`), `2` (`ecommerce`), `3` (`company`), or `4` (`university`). `time_limit_ms` and `memory_limit_ms` must be positive integers. Before storing the question, the API executes `reference_query` against the selected practice database.
+Required fields are every field shown above except `rating`, which defaults to `0`. `practice_database_id` must be `1` (`hospital`), `2` (`ecommerce`), `3` (`company`), or `4` (`university`). `time_limit_ms` and `memory_limit_ms` must be positive integers. Before storing the question, the API executes `reference_query` against the selected practice database and stores the column names it returns as `expected_columns`; a client-supplied `expected_columns` value is optional and ignored, so the stored columns always match the reference query output.
 
 Success — `201`:
 
@@ -295,6 +294,56 @@ Success — `200`:
 Client errors — `400`: `VALIDATION_ERROR`, `SYNTAX_ERROR`, or `TIME_LIMIT_EXCEEDED`.
 
 Server error — `500`: `RUNTIME_ERROR`.
+
+## Practice Question API
+
+Read-only schema access for the practice databases, useful for rendering a schema browser next to the SQL editor. `{dbname}` is one of `hospital`, `ecommerce`, `company`, or `university`; the SQL engine aliases (`HOSPITAL_DB`, `ECOMMERCE_DB`, `COMPANY_DB`, `UNIVERSITY_DB`) are accepted too.
+
+### Fetch tables
+
+`GET /api/tables/{dbname}`
+
+No request body. Returns the base tables in the database's `public` schema, sorted by name.
+
+Success — `200`:
+
+```json
+{
+	"database": "hospital",
+	"tables": ["admissions", "departments", "patients"]
+}
+```
+
+Errors: `400` unsupported practice database (`supported_databases` lists the valid names); `500` the practice database could not be read.
+
+### Fetch table rows
+
+`GET /api/table_row/{dbname}?table={table}&limit=50&offset=0`
+
+Query parameters:
+
+- `table` (required): name of the table to read.
+- `limit`: number of rows to return, `1`–`200`, defaults to `50`.
+- `offset`: number of rows to skip, defaults to `0`.
+
+The table must exist in the practice database; the endpoint only reads tables listed by `GET /api/tables/{dbname}`.
+
+Success — `200`:
+
+```json
+{
+	"database": "hospital",
+	"table": "patients",
+	"columns": ["patient_id", "full_name", "admitted_at"],
+	"rows": [
+		{ "patient_id": 1, "full_name": "Ada Lovelace", "admitted_at": "2024-03-01T00:00:00.000Z" }
+	],
+	"rowCount": 1,
+	"executionTimeMs": 6
+}
+```
+
+Errors: `400` unsupported practice database, missing or invalid `table`, or invalid `limit`/`offset`; `404` table not found; `500` the practice database could not be read.
 
 ## Required environment variables
 

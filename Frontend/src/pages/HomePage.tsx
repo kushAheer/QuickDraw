@@ -1,4 +1,7 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { authApi } from "../services/authApi";
+import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/home.css";
 
 type Challenge = {
@@ -50,9 +53,11 @@ const progress = [
 type HomePageProps = { name?: string };
 
 export function HomePage({ name = "Alex Smith" }: HomePageProps) {
+	const navigate = useNavigate();
 	const [search, setSearch] = useState("");
 	const [activeTab, setActiveTab] = useState("Overview");
 	const [notice, setNotice] = useState("");
+	const [isLoggingOut, setIsLoggingOut] = useState(false);
 
 	const filteredChallenges = useMemo(
 		() =>
@@ -66,6 +71,25 @@ export function HomePage({ name = "Alex Smith" }: HomePageProps) {
 
 	const beginChallenge = (title: string) =>
 		setNotice(`${title} is ready for you.`);
+
+	// The API clears the access and refresh cookies; only leave the dashboard
+	// once that succeeded, otherwise the login page would bounce back here.
+	const handleLogout = async () => {
+		if (isLoggingOut) return;
+		setIsLoggingOut(true);
+		try {
+			await authApi.logout();
+			navigate("/login", { replace: true });
+		} catch (caught) {
+			setNotice(
+				caught instanceof Error
+					? caught.message
+					: "Could not log out. Please try again.",
+			);
+		} finally {
+			setIsLoggingOut(false);
+		}
+	};
 	const firstName = name.trim().split(/\s+/)[0] || "there";
 	const initials = name
 		.trim()
@@ -86,18 +110,31 @@ export function HomePage({ name = "Alex Smith" }: HomePageProps) {
 						<button
 							key={item}
 							className={activeTab === item ? "active" : ""}
-							onClick={() => setActiveTab(item)}
+							onClick={() =>
+								item === "Practice"
+									? navigate("/practice")
+									: setActiveTab(item)
+							}
 						>
 							{item}
 						</button>
 					))}
 				</nav>
 				<div className="header-actions">
+					<ThemeToggle />
 					<button className="bell-button" aria-label="Notifications">♧</button>
 					<button className="profile-button" aria-label="Open profile">
 						<span>{initials}</span>
 						<div><strong>{name}</strong><small>SQL Explorer</small></div>
 						<i>⌄</i>
+					</button>
+					<button
+						type="button"
+						className="logout-button"
+						onClick={handleLogout}
+						disabled={isLoggingOut}
+					>
+						{isLoggingOut ? "Signing out…" : "Log out"}
 					</button>
 				</div>
 			</header>

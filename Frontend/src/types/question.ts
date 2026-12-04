@@ -13,6 +13,8 @@ export type SchemaTable = {
 };
 
 export type SolveQuestion = {
+	/** Stored question identifier, absent while the built-in sample is shown. */
+	slug?: string;
 	number: string;
 	topic: string;
 	title: string;
@@ -26,7 +28,7 @@ export type SolveQuestion = {
 	starterQuery: string;
 	expected: {
 		columns: string[];
-		rows: string[][];
+		rows: (string | number | null)[][];
 		note: string;
 	};
 	/** True while the panel shows the built-in sample instead of a stored question. */
@@ -92,6 +94,20 @@ export type QuestionListResponse = {
 
 export type QuestionResponse = {
 	question: QuestionDetail;
+};
+
+export type ExpectedOutputRow =
+	| (string | number | null)[]
+	| Record<string, string | number | null>;
+
+export type ExpectedOutputResponse = {
+	columns: string[];
+	/**
+	 * First rows produced by the question's reference query. The SQL engine
+	 * returns row objects keyed by column name, but arrays are accepted too.
+	 */
+	rows: ExpectedOutputRow[];
+	rowCount: number;
 };
 
 export type QueryOutcome = {

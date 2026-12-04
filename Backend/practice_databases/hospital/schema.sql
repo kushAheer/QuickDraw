@@ -1,506 +1,303 @@
-generator client {
-    provider = "prisma-client-js"
-}
-
-datasource db {
-    provider = "postgresql"
-}
-
-enum Gender {
-  MALE
-  FEMALE
-  OTHER
-}
-
-enum Shift {
-  MORNING
-  EVENING
-  NIGHT
-}
-
-enum WardType {
-  GENERAL
-  ICU
-  PRIVATE
-  MATERNITY
-  PEDIATRIC
-}
-
-enum BedStatus {
-  AVAILABLE
-  OCCUPIED
-  MAINTENANCE
-}
-
-enum AppointmentStatus {
-  SCHEDULED
-  COMPLETED
-  CANCELLED
-  NO_SHOW
-}
-
-enum AppointmentType {
-  CONSULTATION
-  FOLLOW_UP
-  EMERGENCY
-  CHECKUP
-}
-
-enum Severity {
-  MILD
-  MODERATE
-  SEVERE
-}
-
-enum AdmissionStatus {
-  ADMITTED
-  DISCHARGED
-  TRANSFERRED
-}
-
-enum MedicineForm {
-  TABLET
-  CAPSULE
-  SYRUP
-  INJECTION
-}
-
-enum LabOrderStatus {
-  ORDERED
-  COMPLETED
-  CANCELLED
-}
-
-enum BillStatus {
-  PENDING
-  PARTIAL
-  PAID
-}
-
-enum BillItemType {
-  CONSULTATION
-  MEDICINE
-  LAB_TEST
-  ROOM_CHARGE
-  PROCEDURE
-}
-
-enum PaymentMethod {
-  CASH
-  CARD
-  UPI
-  INSURANCE
-}
-
-// ───────────── Staff & organisation ─────────────
-
-model Department {
-  id             Int     @id @default(autoincrement())
-  name           String  @unique
-  floor          Int
-  head_doctor_id Int?    @unique
-
-  head_doctor Doctor?  @relation("DepartmentHead", fields: [head_doctor_id], references: [id])
-  doctors     Doctor[] @relation("DepartmentDoctors")
-  nurses      Nurse[]
-  wards       Ward[]
-
-  @@map("departments")
-}
-
-model Specialization {
-  id          Int    @id @default(autoincrement())
-  name        String @unique
-  description String
-
-  doctors DoctorSpecialization[]
-
-  @@map("specializations")
-}
-
-model Doctor {
-  id               Int      @id @default(autoincrement())
-  department_id    Int
-  supervisor_id    Int?
-  first_name       String
-  last_name        String
-  email            String   @unique
-  phone            String
-  license_number   String   @unique
-  hire_date        DateTime @db.Date
-  salary           Decimal  @db.Decimal(10, 2)
-  consultation_fee Decimal  @db.Decimal(8, 2)
-  is_active        Boolean  @default(true)
-
-  department        Department @relation("DepartmentDoctors", fields: [department_id], references: [id])
-  headed_department Department? @relation("DepartmentHead")
-  supervisor        Doctor?    @relation("Supervision", fields: [supervisor_id], references: [id])
-  supervisees       Doctor[]   @relation("Supervision")
-  specializations   DoctorSpecialization[]
-  appointments      Appointment[]
-  admissions        Admission[]
-  prescriptions     Prescription[]
-  lab_orders        LabOrder[]
-
-  @@index([department_id])
-  @@index([supervisor_id])
-  @@map("doctors")
-}
-
-model DoctorSpecialization {
-  doctor_id         Int
-  specialization_id Int
-  certified_on      DateTime @db.Date
-
-  doctor         Doctor         @relation(fields: [doctor_id], references: [id])
-  specialization Specialization @relation(fields: [specialization_id], references: [id])
-
-  @@id([doctor_id, specialization_id])
-  @@map("doctor_specializations")
-}
-
-model Nurse {
-  id            Int      @id @default(autoincrement())
-  department_id Int
-  first_name    String
-  last_name     String
-  email         String   @unique
-  shift         Shift
-  hire_date     DateTime @db.Date
-
-  department Department       @relation(fields: [department_id], references: [id])
-  admissions AdmissionNurse[]
-
-  @@index([department_id])
-  @@map("nurses")
-}
-
-// ───────────── Facilities ─────────────
-
-model Ward {
-  id            Int      @id @default(autoincrement())
-  department_id Int
-  name          String
-  type          WardType
-
-  department Department @relation(fields: [department_id], references: [id])
-  beds       Bed[]
-
-  @@index([department_id])
-  @@map("wards")
-}
-
-model Bed {
-  id         Int       @id @default(autoincrement())
-  ward_id    Int
-  bed_number String
-  daily_rate Decimal   @db.Decimal(8, 2)
-  status     BedStatus @default(AVAILABLE)
-
-  ward       Ward        @relation(fields: [ward_id], references: [id])
-  admissions Admission[]
-
-  @@unique([ward_id, bed_number])
-  @@map("beds")
-}
-
-// ───────────── Patients & insurance ─────────────
-
-model Patient {
-  id                      Int      @id @default(autoincrement())
-  first_name              String
-  last_name               String
-  gender                  Gender
-  date_of_birth           DateTime @db.Date
-  blood_group             String
-  phone                   String
-  email                   String?
-  city                    String
-  emergency_contact_name  String
-  emergency_contact_phone String
-  registered_at           DateTime
-
-  insurances    PatientInsurance[]
-  appointments  Appointment[]
-  admissions    Admission[]
-  prescriptions Prescription[]
-  bills         Bill[]
-
-  @@index([city])
-  @@map("patients")
-}
-
-model InsuranceProvider {
-  id            Int    @id @default(autoincrement())
-  name          String @unique
-  contact_email String
-
-  policies PatientInsurance[]
-
-  @@map("insurance_providers")
-}
-
-model PatientInsurance {
-  id               Int      @id @default(autoincrement())
-  patient_id       Int
-  provider_id      Int
-  policy_number    String   @unique
-  coverage_percent Int
-  valid_from       DateTime @db.Date
-  valid_to         DateTime @db.Date
-
-  patient  Patient           @relation(fields: [patient_id], references: [id])
-  provider InsuranceProvider @relation(fields: [provider_id], references: [id])
-  bills    Bill[]
-
-  @@index([patient_id])
-  @@index([provider_id])
-  @@map("patient_insurances")
-}
-
-// ───────────── Clinical activity ─────────────
-
-model Appointment {
-  id           Int               @id @default(autoincrement())
-  patient_id   Int
-  doctor_id    Int
-  scheduled_at DateTime
-  status       AppointmentStatus
-  type         AppointmentType
-  reason       String
-
-  patient    Patient                @relation(fields: [patient_id], references: [id])
-  doctor     Doctor                 @relation(fields: [doctor_id], references: [id])
-  diagnoses  AppointmentDiagnosis[]
-  prescriptions Prescription[]
-  lab_orders LabOrder[]
-  bills      Bill[]
-
-  @@index([patient_id])
-  @@index([doctor_id])
-  @@index([scheduled_at])
-  @@map("appointments")
-}
-
-model Diagnosis {
-  id       Int    @id @default(autoincrement())
-  icd_code String @unique
-  name     String
-  category String
-
-  appointments AppointmentDiagnosis[]
-
-  @@map("diagnoses")
-}
-
-model AppointmentDiagnosis {
-  id             Int      @id @default(autoincrement())
-  appointment_id Int
-  diagnosis_id   Int
-  severity       Severity
-  notes          String?
-
-  appointment Appointment @relation(fields: [appointment_id], references: [id])
-  diagnosis   Diagnosis   @relation(fields: [diagnosis_id], references: [id])
-
-  @@unique([appointment_id, diagnosis_id])
-  @@map("appointment_diagnoses")
-}
-
-model Admission {
-  id            Int             @id @default(autoincrement())
-  patient_id    Int
-  bed_id        Int
-  doctor_id     Int
-  admitted_at   DateTime
-  discharged_at DateTime?
-  status        AdmissionStatus
-  reason        String
-
-  patient    Patient          @relation(fields: [patient_id], references: [id])
-  bed        Bed              @relation(fields: [bed_id], references: [id])
-  doctor     Doctor           @relation(fields: [doctor_id], references: [id])
-  nurses     AdmissionNurse[]
-  lab_orders LabOrder[]
-  bills      Bill[]
-
-  @@index([patient_id])
-  @@index([bed_id])
-  @@index([doctor_id])
-  @@map("admissions")
-}
-
-model AdmissionNurse {
-  admission_id Int
-  nurse_id     Int
-
-  admission Admission @relation(fields: [admission_id], references: [id])
-  nurse     Nurse     @relation(fields: [nurse_id], references: [id])
-
-  @@id([admission_id, nurse_id])
-  @@map("admission_nurses")
-}
-
-// ───────────── Pharmacy ─────────────
-
-model Manufacturer {
-  id      Int    @id @default(autoincrement())
-  name    String @unique
-  country String
-
-  medicines Medicine[]
-
-  @@map("manufacturers")
-}
-
-model Medicine {
-  id              Int          @id @default(autoincrement())
-  manufacturer_id Int
-  name            String       @unique
-  form            MedicineForm
-  price           Decimal      @db.Decimal(8, 2)
-
-  manufacturer Manufacturer        @relation(fields: [manufacturer_id], references: [id])
-  items        PrescriptionItem[]
-
-  @@index([manufacturer_id])
-  @@map("medicines")
-}
-
-model Prescription {
-  id             Int      @id @default(autoincrement())
-  appointment_id Int
-  patient_id     Int
-  doctor_id      Int
-  issued_at      DateTime
-  notes          String?
-
-  appointment Appointment        @relation(fields: [appointment_id], references: [id])
-  patient     Patient            @relation(fields: [patient_id], references: [id])
-  doctor      Doctor             @relation(fields: [doctor_id], references: [id])
-  items       PrescriptionItem[]
-
-  @@index([appointment_id])
-  @@index([patient_id])
-  @@index([doctor_id])
-  @@map("prescriptions")
-}
-
-model PrescriptionItem {
-  id              Int    @id @default(autoincrement())
-  prescription_id Int
-  medicine_id     Int
-  dosage          String
-  duration_days   Int
-  quantity        Int
-
-  prescription Prescription @relation(fields: [prescription_id], references: [id])
-  medicine     Medicine     @relation(fields: [medicine_id], references: [id])
-
-  @@index([prescription_id])
-  @@index([medicine_id])
-  @@map("prescription_items")
-}
-
-// ───────────── Laboratory ─────────────
-
-model LabTest {
-  id       Int     @id @default(autoincrement())
-  name     String  @unique
-  category String
-  price    Decimal @db.Decimal(8, 2)
-  unit     String
-  ref_min  Decimal @db.Decimal(10, 2)
-  ref_max  Decimal @db.Decimal(10, 2)
-
-  orders LabOrder[]
-
-  @@map("lab_tests")
-}
-
-model LabOrder {
-  id             Int            @id @default(autoincrement())
-  lab_test_id    Int
-  doctor_id      Int
-  appointment_id Int?
-  admission_id   Int?
-  status         LabOrderStatus
-  ordered_at     DateTime
-
-  lab_test    LabTest      @relation(fields: [lab_test_id], references: [id])
-  doctor      Doctor       @relation(fields: [doctor_id], references: [id])
-  appointment Appointment? @relation(fields: [appointment_id], references: [id])
-  admission   Admission?   @relation(fields: [admission_id], references: [id])
-  result      LabResult?
-
-  @@index([lab_test_id])
-  @@index([appointment_id])
-  @@index([admission_id])
-  @@map("lab_orders")
-}
-
-model LabResult {
-  id           Int      @id @default(autoincrement())
-  lab_order_id Int      @unique
-  result_value Decimal  @db.Decimal(10, 2)
-  is_abnormal  Boolean
-  resulted_at  DateTime
-
-  lab_order LabOrder @relation(fields: [lab_order_id], references: [id])
-
-  @@map("lab_results")
-}
-
-// ───────────── Billing ─────────────
-
-model Bill {
-  id                   Int        @id @default(autoincrement())
-  patient_id           Int
-  appointment_id       Int?
-  admission_id         Int?
-  patient_insurance_id Int?
-  total_amount         Decimal    @db.Decimal(12, 2)
-  insurance_covered    Decimal    @db.Decimal(12, 2)
-  status               BillStatus
-  issued_at            DateTime
-
-  patient           Patient           @relation(fields: [patient_id], references: [id])
-  appointment       Appointment?      @relation(fields: [appointment_id], references: [id])
-  admission         Admission?        @relation(fields: [admission_id], references: [id])
-  patient_insurance PatientInsurance? @relation(fields: [patient_insurance_id], references: [id])
-  items             BillItem[]
-  payments          Payment[]
-
-  @@index([patient_id])
-  @@index([appointment_id])
-  @@index([admission_id])
-  @@map("bills")
-}
-
-model BillItem {
-  id          Int          @id @default(autoincrement())
-  bill_id     Int
-  item_type   BillItemType
-  description String
-  quantity    Int
-  unit_price  Decimal      @db.Decimal(10, 2)
-  amount      Decimal      @db.Decimal(12, 2)
-
-  bill Bill @relation(fields: [bill_id], references: [id])
-
-  @@index([bill_id])
-  @@map("bill_items")
-}
-
-model Payment {
-  id      Int           @id @default(autoincrement())
-  bill_id Int
-  amount  Decimal       @db.Decimal(12, 2)
-  method  PaymentMethod
-  paid_at DateTime
-
-  bill Bill @relation(fields: [bill_id], references: [id])
-
-  @@index([bill_id])
-  @@map("payments")
-}
+CREATE TYPE "Gender" AS ENUM ('MALE', 'FEMALE', 'OTHER');
+CREATE TYPE "Shift" AS ENUM ('MORNING', 'EVENING', 'NIGHT');
+CREATE TYPE "WardType" AS ENUM ('GENERAL', 'ICU', 'PRIVATE', 'MATERNITY', 'PEDIATRIC');
+CREATE TYPE "BedStatus" AS ENUM ('AVAILABLE', 'OCCUPIED', 'MAINTENANCE');
+CREATE TYPE "AppointmentStatus" AS ENUM ('SCHEDULED', 'COMPLETED', 'CANCELLED', 'NO_SHOW');
+CREATE TYPE "AppointmentType" AS ENUM ('CONSULTATION', 'FOLLOW_UP', 'EMERGENCY', 'CHECKUP');
+CREATE TYPE "Severity" AS ENUM ('MILD', 'MODERATE', 'SEVERE');
+CREATE TYPE "AdmissionStatus" AS ENUM ('ADMITTED', 'DISCHARGED', 'TRANSFERRED');
+CREATE TYPE "MedicineForm" AS ENUM ('TABLET', 'CAPSULE', 'SYRUP', 'INJECTION');
+CREATE TYPE "LabOrderStatus" AS ENUM ('ORDERED', 'COMPLETED', 'CANCELLED');
+CREATE TYPE "BillStatus" AS ENUM ('PENDING', 'PARTIAL', 'PAID');
+CREATE TYPE "BillItemType" AS ENUM ('CONSULTATION', 'MEDICINE', 'LAB_TEST', 'ROOM_CHARGE', 'PROCEDURE');
+CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'CARD', 'UPI', 'INSURANCE');
+
+CREATE TABLE departments (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    floor INTEGER NOT NULL,
+    head_doctor_id INTEGER UNIQUE
+);
+
+CREATE TABLE specializations (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL
+);
+
+CREATE TABLE doctors (
+    id SERIAL PRIMARY KEY,
+    department_id INTEGER NOT NULL,
+    supervisor_id INTEGER,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    phone TEXT NOT NULL,
+    license_number TEXT NOT NULL UNIQUE,
+    hire_date DATE NOT NULL,
+    salary DECIMAL(10, 2) NOT NULL,
+    consultation_fee DECIMAL(8, 2) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT doctors_department_id_fkey FOREIGN KEY (department_id) REFERENCES departments(id),
+    CONSTRAINT doctors_supervisor_id_fkey FOREIGN KEY (supervisor_id) REFERENCES doctors(id)
+);
+CREATE INDEX doctors_department_id_idx ON doctors(department_id);
+CREATE INDEX doctors_supervisor_id_idx ON doctors(supervisor_id);
+
+ALTER TABLE departments
+    ADD CONSTRAINT departments_head_doctor_id_fkey FOREIGN KEY (head_doctor_id) REFERENCES doctors(id);
+
+CREATE TABLE doctor_specializations (
+    doctor_id INTEGER NOT NULL,
+    specialization_id INTEGER NOT NULL,
+    certified_on DATE NOT NULL,
+    PRIMARY KEY (doctor_id, specialization_id),
+    CONSTRAINT doctor_specializations_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES doctors(id),
+    CONSTRAINT doctor_specializations_specialization_id_fkey FOREIGN KEY (specialization_id) REFERENCES specializations(id)
+);
+
+CREATE TABLE nurses (
+    id SERIAL PRIMARY KEY,
+    department_id INTEGER NOT NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    shift "Shift" NOT NULL,
+    hire_date DATE NOT NULL,
+    CONSTRAINT nurses_department_id_fkey FOREIGN KEY (department_id) REFERENCES departments(id)
+);
+CREATE INDEX nurses_department_id_idx ON nurses(department_id);
+
+CREATE TABLE wards (
+    id SERIAL PRIMARY KEY,
+    department_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    type "WardType" NOT NULL,
+    CONSTRAINT wards_department_id_fkey FOREIGN KEY (department_id) REFERENCES departments(id)
+);
+CREATE INDEX wards_department_id_idx ON wards(department_id);
+
+CREATE TABLE beds (
+    id SERIAL PRIMARY KEY,
+    ward_id INTEGER NOT NULL,
+    bed_number TEXT NOT NULL,
+    daily_rate DECIMAL(8, 2) NOT NULL,
+    status "BedStatus" NOT NULL DEFAULT 'AVAILABLE',
+    UNIQUE (ward_id, bed_number),
+    CONSTRAINT beds_ward_id_fkey FOREIGN KEY (ward_id) REFERENCES wards(id)
+);
+
+CREATE TABLE patients (
+    id SERIAL PRIMARY KEY,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    gender "Gender" NOT NULL,
+    date_of_birth DATE NOT NULL,
+    blood_group TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    city TEXT NOT NULL,
+    emergency_contact_name TEXT NOT NULL,
+    emergency_contact_phone TEXT NOT NULL,
+    registered_at TIMESTAMP(3) NOT NULL
+);
+CREATE INDEX patients_city_idx ON patients(city);
+
+CREATE TABLE insurance_providers (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    contact_email TEXT NOT NULL
+);
+
+CREATE TABLE patient_insurances (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER NOT NULL,
+    provider_id INTEGER NOT NULL,
+    policy_number TEXT NOT NULL UNIQUE,
+    coverage_percent INTEGER NOT NULL,
+    valid_from DATE NOT NULL,
+    valid_to DATE NOT NULL,
+    CONSTRAINT patient_insurances_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES patients(id),
+    CONSTRAINT patient_insurances_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES insurance_providers(id)
+);
+CREATE INDEX patient_insurances_patient_id_idx ON patient_insurances(patient_id);
+CREATE INDEX patient_insurances_provider_id_idx ON patient_insurances(provider_id);
+
+CREATE TABLE appointments (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER NOT NULL,
+    doctor_id INTEGER NOT NULL,
+    scheduled_at TIMESTAMP(3) NOT NULL,
+    status "AppointmentStatus" NOT NULL,
+    type "AppointmentType" NOT NULL,
+    reason TEXT NOT NULL,
+    CONSTRAINT appointments_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES patients(id),
+    CONSTRAINT appointments_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES doctors(id)
+);
+CREATE INDEX appointments_patient_id_idx ON appointments(patient_id);
+CREATE INDEX appointments_doctor_id_idx ON appointments(doctor_id);
+CREATE INDEX appointments_scheduled_at_idx ON appointments(scheduled_at);
+
+CREATE TABLE diagnoses (
+    id SERIAL PRIMARY KEY,
+    icd_code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL
+);
+
+CREATE TABLE appointment_diagnoses (
+    id SERIAL PRIMARY KEY,
+    appointment_id INTEGER NOT NULL,
+    diagnosis_id INTEGER NOT NULL,
+    severity "Severity" NOT NULL,
+    notes TEXT,
+    UNIQUE (appointment_id, diagnosis_id),
+    CONSTRAINT appointment_diagnoses_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES appointments(id),
+    CONSTRAINT appointment_diagnoses_diagnosis_id_fkey FOREIGN KEY (diagnosis_id) REFERENCES diagnoses(id)
+);
+
+CREATE TABLE admissions (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER NOT NULL,
+    bed_id INTEGER NOT NULL,
+    doctor_id INTEGER NOT NULL,
+    admitted_at TIMESTAMP(3) NOT NULL,
+    discharged_at TIMESTAMP(3),
+    status "AdmissionStatus" NOT NULL,
+    reason TEXT NOT NULL,
+    CONSTRAINT admissions_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES patients(id),
+    CONSTRAINT admissions_bed_id_fkey FOREIGN KEY (bed_id) REFERENCES beds(id),
+    CONSTRAINT admissions_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES doctors(id)
+);
+CREATE INDEX admissions_patient_id_idx ON admissions(patient_id);
+CREATE INDEX admissions_bed_id_idx ON admissions(bed_id);
+CREATE INDEX admissions_doctor_id_idx ON admissions(doctor_id);
+
+CREATE TABLE admission_nurses (
+    admission_id INTEGER NOT NULL,
+    nurse_id INTEGER NOT NULL,
+    PRIMARY KEY (admission_id, nurse_id),
+    CONSTRAINT admission_nurses_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES admissions(id),
+    CONSTRAINT admission_nurses_nurse_id_fkey FOREIGN KEY (nurse_id) REFERENCES nurses(id)
+);
+
+CREATE TABLE manufacturers (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    country TEXT NOT NULL
+);
+
+CREATE TABLE medicines (
+    id SERIAL PRIMARY KEY,
+    manufacturer_id INTEGER NOT NULL,
+    name TEXT NOT NULL UNIQUE,
+    form "MedicineForm" NOT NULL,
+    price DECIMAL(8, 2) NOT NULL,
+    CONSTRAINT medicines_manufacturer_id_fkey FOREIGN KEY (manufacturer_id) REFERENCES manufacturers(id)
+);
+CREATE INDEX medicines_manufacturer_id_idx ON medicines(manufacturer_id);
+
+CREATE TABLE prescriptions (
+    id SERIAL PRIMARY KEY,
+    appointment_id INTEGER NOT NULL,
+    patient_id INTEGER NOT NULL,
+    doctor_id INTEGER NOT NULL,
+    issued_at TIMESTAMP(3) NOT NULL,
+    notes TEXT,
+    CONSTRAINT prescriptions_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES appointments(id),
+    CONSTRAINT prescriptions_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES patients(id),
+    CONSTRAINT prescriptions_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES doctors(id)
+);
+CREATE INDEX prescriptions_appointment_id_idx ON prescriptions(appointment_id);
+CREATE INDEX prescriptions_patient_id_idx ON prescriptions(patient_id);
+CREATE INDEX prescriptions_doctor_id_idx ON prescriptions(doctor_id);
+
+CREATE TABLE prescription_items (
+    id SERIAL PRIMARY KEY,
+    prescription_id INTEGER NOT NULL,
+    medicine_id INTEGER NOT NULL,
+    dosage TEXT NOT NULL,
+    duration_days INTEGER NOT NULL,
+    quantity INTEGER NOT NULL,
+    CONSTRAINT prescription_items_prescription_id_fkey FOREIGN KEY (prescription_id) REFERENCES prescriptions(id),
+    CONSTRAINT prescription_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES medicines(id)
+);
+CREATE INDEX prescription_items_prescription_id_idx ON prescription_items(prescription_id);
+CREATE INDEX prescription_items_medicine_id_idx ON prescription_items(medicine_id);
+
+CREATE TABLE lab_tests (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL,
+    price DECIMAL(8, 2) NOT NULL,
+    unit TEXT NOT NULL,
+    ref_min DECIMAL(10, 2) NOT NULL,
+    ref_max DECIMAL(10, 2) NOT NULL
+);
+
+CREATE TABLE lab_orders (
+    id SERIAL PRIMARY KEY,
+    lab_test_id INTEGER NOT NULL,
+    doctor_id INTEGER NOT NULL,
+    appointment_id INTEGER,
+    admission_id INTEGER,
+    status "LabOrderStatus" NOT NULL,
+    ordered_at TIMESTAMP(3) NOT NULL,
+    CONSTRAINT lab_orders_lab_test_id_fkey FOREIGN KEY (lab_test_id) REFERENCES lab_tests(id),
+    CONSTRAINT lab_orders_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES doctors(id),
+    CONSTRAINT lab_orders_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES appointments(id),
+    CONSTRAINT lab_orders_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES admissions(id)
+);
+CREATE INDEX lab_orders_lab_test_id_idx ON lab_orders(lab_test_id);
+CREATE INDEX lab_orders_appointment_id_idx ON lab_orders(appointment_id);
+CREATE INDEX lab_orders_admission_id_idx ON lab_orders(admission_id);
+
+CREATE TABLE lab_results (
+    id SERIAL PRIMARY KEY,
+    lab_order_id INTEGER NOT NULL UNIQUE,
+    result_value DECIMAL(10, 2) NOT NULL,
+    is_abnormal BOOLEAN NOT NULL,
+    resulted_at TIMESTAMP(3) NOT NULL,
+    CONSTRAINT lab_results_lab_order_id_fkey FOREIGN KEY (lab_order_id) REFERENCES lab_orders(id)
+);
+
+CREATE TABLE bills (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER NOT NULL,
+    appointment_id INTEGER,
+    admission_id INTEGER,
+    patient_insurance_id INTEGER,
+    total_amount DECIMAL(12, 2) NOT NULL,
+    insurance_covered DECIMAL(12, 2) NOT NULL,
+    status "BillStatus" NOT NULL,
+    issued_at TIMESTAMP(3) NOT NULL,
+    CONSTRAINT bills_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES patients(id),
+    CONSTRAINT bills_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES appointments(id),
+    CONSTRAINT bills_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES admissions(id),
+    CONSTRAINT bills_patient_insurance_id_fkey FOREIGN KEY (patient_insurance_id) REFERENCES patient_insurances(id)
+);
+CREATE INDEX bills_patient_id_idx ON bills(patient_id);
+CREATE INDEX bills_appointment_id_idx ON bills(appointment_id);
+CREATE INDEX bills_admission_id_idx ON bills(admission_id);
+
+CREATE TABLE bill_items (
+    id SERIAL PRIMARY KEY,
+    bill_id INTEGER NOT NULL,
+    item_type "BillItemType" NOT NULL,
+    description TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price DECIMAL(10, 2) NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL,
+    CONSTRAINT bill_items_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bills(id)
+);
+CREATE INDEX bill_items_bill_id_idx ON bill_items(bill_id);
+
+CREATE TABLE payments (
+    id SERIAL PRIMARY KEY,
+    bill_id INTEGER NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL,
+    method "PaymentMethod" NOT NULL,
+    paid_at TIMESTAMP(3) NOT NULL,
+    CONSTRAINT payments_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bills(id)
+);
+CREATE INDEX payments_bill_id_idx ON payments(bill_id);
