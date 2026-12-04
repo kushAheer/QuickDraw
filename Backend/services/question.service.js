@@ -17,6 +17,29 @@ export const SUPPORTED_EVALUATION_TYPES = Object.freeze(["ORDERED", "UNORDERED"]
 export const toPracticeDatabaseName = (practiceDatabaseId) =>
 	PRACTICE_DATABASE_NAMES[practiceDatabaseId] ?? null;
 
+const getStreakTimeZone = () =>
+	process.env.DAILY_CHALLENGE_TIME_ZONE ?? "Asia/Kolkata";
+
+const dateKeyInTimeZone = (date, timeZone) => {
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(date);
+	const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+	return `${values.year}-${values.month}-${values.day}`;
+};
+
+const previousDateKey = (dateKey) => {
+	const [year, month, day] = dateKey.split("-").map(Number);
+	const previous = new Date(Date.UTC(year, month - 1, day - 1));
+	return previous.toISOString().slice(0, 10);
+};
+
+// Store date-only activity days as UTC midnight, regardless of the user's timezone.
+const dateOnlyValue = (dateKey) => new Date(`${dateKey}T00:00:00.000Z`);
+
 // The SQL engine reports finer grained statuses than the SubmissionStatus enum
 // accepts, so every outcome has to be mapped onto a value the schema allows.
 const SUBMISSION_STATUSES = Object.freeze({
@@ -187,19 +210,117 @@ export const createQuestionService = ({
 			timeoutMs: question.time_limit_ms,
 		});
 
-		const submission = await db.Submissions.create({
-			data: {
-				user_id: userId,
-				question_id: question.id,
-				submitted_query: submittedQuery,
-				output: outcome.result ? JSON.stringify(outcome.result) : null,
-				status: toSubmissionStatus(outcome),
-				duration: outcome.executionTimeMs ?? null,
-				time_taken_ms: outcome.executionTimeMs ?? null,
-				memory_used_kb: null,
-				error_message: outcome.message ?? null,
-			},
-		});
+		const submittedAt = new Date();
+		const timeZone = getStreakTimeZone();
+		const activityDateKey = dateKeyInTimeZone(submittedAt, timeZone);
+		const activeChallenge = db.daily_challenges?.findFirst
+			? await db.daily_challenges.findFirst({
+					where: {
+						user_id: userId,
+						start_date: { lte: submittedAt },
+						end_date: { gt: submittedAt },
+					},
+					orderBy: { start_date: "desc" },
+					select: { id: true },
+				})
+			: null;
+		const dailyChallengeQuestion = activeChallenge
+			? await db.challenge_questions?.findFirst?.({
+					where: {
+						challenge_id: activeChallenge.id,
+						question_id: question.id,
+					},
+					select: { id: true },
+				})
+			: null;
+		const acceptedDailyChallengeQuestion =
+			Boolean(dailyChallengeQuestion) &&
+			outcome.status === "SUCCESS" &&
+			outcome.evaluation?.accepted === true;
+
+		const persistSubmission = async (tx) => {
+			if (acceptedDailyChallengeQuestion) {
+				const activityDate = dateOnlyValue(activityDateKey);
+				const history = await tx.user_streak_history.findUnique({
+					where: {
+						user_id_challenge_id: {
+							user_id: userId,
+							challenge_id: activeChallenge.id,
+						},
+					},
+				});
+
+				const user = await tx.User.findUnique({
+					where: { user_id: userId },
+					select: {
+						current_streak: true,
+						longest_streak: true,
+						last_streak_date: true,
+					},
+				});
+				if (!user) throw new Error("User not found while updating streak");
+
+				if (!history?.streak_earned) {
+					const lastStreakDateKey = user.last_streak_date
+						? user.last_streak_date.toISOString().slice(0, 10)
+						: null;
+					const yesterdayKey = previousDateKey(activityDateKey);
+					const nextStreak =
+						lastStreakDateKey === activityDateKey
+							? user.current_streak
+							: lastStreakDateKey === yesterdayKey
+								? user.current_streak + 1
+								: 1;
+
+					await tx.user_streak_history.upsert({
+						where: {
+							user_id_challenge_id: {
+								user_id: userId,
+								challenge_id: activeChallenge.id,
+							},
+						},
+						create: {
+							user_id: userId,
+							challenge_id: activeChallenge.id,
+							activity_date: activityDate,
+							problem_solved: true,
+							streak_earned: true,
+						},
+						update: {
+							activity_date: activityDate,
+							problem_solved: true,
+							streak_earned: true,
+						},
+					});
+
+					await tx.User.update({
+						where: { user_id: userId },
+						data: {
+							current_streak: nextStreak,
+							longest_streak: Math.max(user.longest_streak, nextStreak),
+							last_streak_date: activityDate,
+						},
+					});
+				}
+			}
+
+			return tx.Submissions.create({
+				data: {
+					user_id: userId,
+					question_id: question.id,
+					submitted_query: submittedQuery,
+					output: outcome.result ? JSON.stringify(outcome.result) : null,
+					status: toSubmissionStatus(outcome),
+					duration: outcome.executionTimeMs ?? null,
+					time_taken_ms: outcome.executionTimeMs ?? null,
+					memory_used_kb: null,
+					error_message: outcome.message ?? null,
+				},
+			});
+		};
+		const submission = db.$transaction
+			? await db.$transaction(persistSubmission)
+			: await persistSubmission(db);
 
 		return { submission, outcome };
 	};

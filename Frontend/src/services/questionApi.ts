@@ -9,6 +9,7 @@ import type {
 	QuestionListResponse,
 	QuestionResponse,
 	SolveQuestion,
+	QueryOutcome,
 } from "../types/question";
 
 const DIFFICULTY_LABELS: Record<string, Difficulty> = {
@@ -22,6 +23,7 @@ export function toSolveQuestion(question: QuestionDetail): SolveQuestion {
 	const tables = practiceDatabase?.tables ?? [];
 
 	return {
+		id: question.id,
 		slug: question.slug,
 		number: String(question.id).padStart(2, "0"),
 		topic: practiceDatabase?.label ?? "Practice",
@@ -61,6 +63,15 @@ export const questionApi = {
 
 	getBySlug: (slug: string) =>
 		apiClient<QuestionResponse>(`/api/questions/slug/${encodeURIComponent(slug)}`),
+
+	submit: (questionId: number, submittedQuery: string) =>
+		apiClient<{
+			submission: { id: number; status: string };
+			outcome: QueryOutcome;
+		}>(`/api/questions/${questionId}/submissions`, {
+			method: "POST",
+			body: JSON.stringify({ submitted_query: submittedQuery }),
+		}),
 
 	/** First rows of the stored reference query, run against the practice database. */
 	expectedOutput: (slug: string) =>

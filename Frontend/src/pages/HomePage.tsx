@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi } from "../services/authApi";
+import { streakApi } from "../services/streakApi";
+import type { StreakOverview } from "../services/streakApi";
 import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/home.css";
 
@@ -40,16 +42,6 @@ const challenges: Challenge[] = [
 	},
 ];
 
-const progress = [
-	["Mon", 54],
-	["Tue", 78],
-	["Wed", 42],
-	["Thu", 90],
-	["Fri", 66],
-	["Sat", 100],
-	["Sun", 37],
-] as const;
-
 type HomePageProps = { name?: string };
 
 export function HomePage({ name = "Alex Smith" }: HomePageProps) {
@@ -58,6 +50,28 @@ export function HomePage({ name = "Alex Smith" }: HomePageProps) {
 	const [activeTab, setActiveTab] = useState("Overview");
 	const [notice, setNotice] = useState("");
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
+	const [streak, setStreak] = useState<StreakOverview | null>(null);
+
+	useEffect(() => {
+		let isMounted = true;
+		streakApi
+			.getMine()
+			.then(({ streak: overview }) => {
+				if (isMounted) setStreak(overview);
+			})
+			.catch((caught) => {
+				if (isMounted) {
+					setNotice(
+						caught instanceof Error
+							? caught.message
+							: "Could not load your streak history.",
+					);
+				}
+			});
+		return () => {
+			isMounted = false;
+		};
+	}, []);
 
 	const filteredChallenges = useMemo(
 		() =>
@@ -146,14 +160,27 @@ export function HomePage({ name = "Alex Smith" }: HomePageProps) {
 						<h1>Good morning, {firstName} <span>✦</span></h1>
 						<p className="welcome-text">Small queries, big progress. Keep your streak alive today.</p>
 					</div>
-					<button className="daily-button" onClick={() => beginChallenge("Today’s challenge")}>
-						<span>✦</span><div><b>Daily challenge</b><small>Earn 2× XP today</small></div><i>→</i>
+					<button
+						className="daily-button"
+						disabled={!streak?.dailyChallenge}
+						onClick={() => {
+							if (streak?.dailyChallenge) {
+								navigate(`/solve/${encodeURIComponent(streak.dailyChallenge.questionSlug)}`);
+							}
+						}}
+					>
+						<span>✦</span>
+						<div>
+							<b>Daily challenge</b>
+							<small>{streak?.dailyChallenge?.questionTitle ?? "Loading today’s question…"}</small>
+						</div>
+						<i>→</i>
 					</button>
 				</section>
 
 				<section className="stats-grid" aria-label="Your progress">
 					<div className="stat-card"><span className="stat-icon lime">✓</span><div><b>24</b><small>Problems solved</small></div><em>+6 this week</em></div>
-					<div className="stat-card"><span className="stat-icon amber">ϟ</span><div><b>7 days</b><small>Current streak</small></div><em>Personal best!</em></div>
+					<div className="stat-card"><span className="stat-icon amber">ϟ</span><div><b>{streak ? `${streak.currentStreak} days` : "—"}</b><small>Current streak</small></div><em>{streak ? `Best: ${streak.longestStreak} days` : "Loading"}</em></div>
 					<div className="stat-card"><span className="stat-icon violet">⌁</span><div><b>1,240</b><small>Total XP</small></div><em>Level 4</em></div>
 				</section>
 
@@ -168,9 +195,23 @@ export function HomePage({ name = "Alex Smith" }: HomePageProps) {
 					</div>
 
 					<aside className="streak-card">
-						<div className="streak-heading"><span>♨</span><div><p className="home-eyebrow">Your streak</p><h2>7 day run</h2></div></div>
-						<div className="bar-chart">{progress.map(([day, height], index) => <div className="bar-item" key={day}><div className={index === 5 ? "bar today" : "bar"} style={{ height: `${height}%` }} /><small>{day}</small></div>)}</div>
-						<p>Two more practice days to beat your personal best.</p>
+						<div className="streak-heading"><span>♨</span><div><p className="home-eyebrow">Your streak</p><h2>{streak ? `${streak.currentStreak} day run` : "Loading…"}</h2></div></div>
+						<div className="bar-chart" aria-label="Streak activity for the last seven days">
+							{streak?.days.map((day) => {
+								const label = new Intl.DateTimeFormat(undefined, {
+									weekday: "short",
+									timeZone: "UTC",
+								}).format(new Date(`${day.date}T00:00:00.000Z`));
+								const height = day.streakEarned ? 100 : day.problemSolved ? 55 : 12;
+								return (
+									<div className="bar-item" key={day.date} title={day.streakEarned ? "Daily challenge completed" : "No streak earned"}>
+										<div className={`bar${day.isToday ? " today" : ""}`} style={{ height: `${height}%` }} />
+										<small>{label}</small>
+									</div>
+								);
+							})}
+						</div>
+						<p>{streak ? `Personal best: ${streak.longestStreak} days. Complete today’s challenge to keep your streak going.` : "Loading your daily activity…"}</p>
 					</aside>
 				</section>
 

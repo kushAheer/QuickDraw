@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { SqlEditor } from "../components/editor/SqlEditor";
 import { questionApi } from "../services/questionApi";
 import { sqlApi } from "../services/sqlApi";
+import { streakApi } from "../services/streakApi";
 import type {
 	ExpectedOutputResponse,
 	QueryOutcome,
@@ -143,6 +144,10 @@ export function SolvePage() {
 	const { theme } = useTheme();
 	const [query, setQuery] = useState(question.starterQuery);
 	const [runState, setRunState] = useState<RunState>("idle");
+	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [submissionMessage, setSubmissionMessage] = useState("");
+	const [submissionAccepted, setSubmissionAccepted] = useState<boolean | null>(null);
+	const [currentStreak, setCurrentStreak] = useState<number | null>(null);
 	const [result, setResult] = useState<ResultTable>({
 		columns: [],
 		rows: [],
@@ -157,6 +162,19 @@ export function SolvePage() {
 	const [openTables, setOpenTables] = useState<string[]>([]);
 	// A long catalogue lists the first tables and hides the rest behind a button.
 	const [showAllTables, setShowAllTables] = useState(false);
+
+	useEffect(() => {
+		let active = true;
+		streakApi
+			.getMine()
+			.then(({ streak }) => {
+				if (active) setCurrentStreak(streak.currentStreak);
+			})
+			.catch(() => undefined);
+		return () => {
+			active = false;
+		};
+	}, []);
 
 	useEffect(() => {
 		let active = true;
@@ -263,6 +281,52 @@ export function SolvePage() {
 		}
 	};
 
+	const submitAnswer = async () => {
+		if (isSubmitting) return;
+		if (!question.id || question.sample) {
+			setSubmissionAccepted(false);
+			setSubmissionMessage("Submissions are available for saved questions.");
+			return;
+		}
+		if (!query.trim()) {
+			setSubmissionAccepted(false);
+			setSubmissionMessage("Write a query before submitting it.");
+			return;
+		}
+
+		setIsSubmitting(true);
+		setSubmissionAccepted(null);
+		setSubmissionMessage("");
+		try {
+			const { outcome } = await questionApi.submit(question.id, query.trim());
+			const accepted =
+				outcome.status === "SUCCESS" && outcome.evaluation?.accepted === true;
+			setSubmissionAccepted(accepted);
+			setSubmissionMessage(
+				accepted
+					? "Accepted! Your daily streak has been updated when this is today’s challenge."
+					: outcome.status === "SUCCESS"
+						? outcome.evaluation?.reason ?? "Wrong answer. Check your result and try again."
+						: outcome.message ?? "The query could not be evaluated.",
+			);
+			if (accepted) {
+				streakApi
+					.getMine()
+					.then(({ streak }) => setCurrentStreak(streak.currentStreak))
+					.catch(() => undefined);
+			}
+		} catch (caught) {
+			setSubmissionAccepted(false);
+			setSubmissionMessage(
+				caught instanceof Error
+					? caught.message
+					: "Could not submit this answer. Please try again.",
+			);
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
 	const resetQuery = () => {
 		setQuery(question.starterQuery);
 		setRunState("idle");
@@ -329,7 +393,7 @@ export function SolvePage() {
 					</p>
 				</div>
 				<div className="solve-header-actions">
-					<span className="solve-streak">♨ 7 day streak</span>
+					<span className="solve-streak">♨ {currentStreak === null ? "Streak" : `${currentStreak} day streak`}</span>
 					<ThemeToggle />
 					<span className="solve-avatar" aria-hidden="true">
 						AS
@@ -608,7 +672,25 @@ export function SolvePage() {
 								<span aria-hidden="true">▶</span>
 								{runState === "running" ? "Running…" : "Run"}
 							</button>
+							{question.id && !question.sample && (
+								<button
+									type="button"
+									className="submit-answer-button"
+									onClick={submitAnswer}
+									disabled={isSubmitting || runState === "running"}
+								>
+									{isSubmitting ? "Submitting…" : "Submit answer"}
+								</button>
+							)}
 						</div>
+						{submissionMessage && (
+							<p
+								className={`submission-feedback${submissionAccepted ? " accepted" : ""}`}
+								role="status"
+							>
+								{submissionMessage}
+							</p>
+						)}
 					</div>
 
 					<div className="result-card" aria-live="polite">

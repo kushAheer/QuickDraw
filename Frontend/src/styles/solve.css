@@ -691,6 +691,36 @@
 .run-button span {
 	font-size: 9px;
 }
+.submit-answer-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--accent);
+	padding: 8px 13px;
+	border-radius: 9px;
+	color: var(--text);
+	background: var(--panel-soft);
+	font: 800 12px inherit;
+	cursor: pointer;
+}
+.submit-answer-button:hover:not(:disabled) {
+	background: var(--violet-soft);
+}
+.submit-answer-button:disabled {
+	cursor: progress;
+	opacity: 0.65;
+}
+.submission-feedback {
+	margin: 0;
+	padding: 9px 14px;
+	border-top: 1px solid var(--border);
+	color: var(--danger);
+	background: var(--panel);
+	font-size: 12px;
+}
+.submission-feedback.accepted {
+	color: var(--success);
+}
 
 /* Editor surface */
 .sql-editor {

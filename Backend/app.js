@@ -6,6 +6,7 @@ import sqlEngineRoutes from "./routes/sql_engine.routes.js";
 import questionRoutes from "./routes/question.routes.js";
 import practiceQuestionRoutes from "./routes/practice_question.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import streakRoutes from "./routes/streak.routes.js";
 
 dotenv.config();
 
@@ -20,6 +21,7 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 app.use("/api/auth", authRoutes);
+app.use("/api/streaks", streakRoutes);
 app.use("/api/sql", sqlEngineRoutes);
 app.use("/api/questions", questionRoutes);
 app.use("/api", practiceQuestionRoutes);

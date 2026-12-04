@@ -14,6 +14,7 @@ export type SchemaTable = {
 
 export type SolveQuestion = {
 	/** Stored question identifier, absent while the built-in sample is shown. */
+	id?: number;
 	slug?: string;
 	number: string;
 	topic: string;
@@ -116,4 +117,9 @@ export type QueryOutcome = {
 	executionTimeMs?: number;
 	message?: string;
 	error?: string;
+	evaluation?: {
+		accepted: boolean;
+		status?: string;
+		reason?: string | null;
+	};
 };

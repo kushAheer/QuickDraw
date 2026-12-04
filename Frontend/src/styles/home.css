@@ -188,6 +188,10 @@ h3 {
 	text-align: left;
 	cursor: pointer;
 }
+.daily-button:disabled {
+	cursor: progress;
+	opacity: 0.72;
+}
 .daily-button > span {
 	display: grid;
 	width: 32px;

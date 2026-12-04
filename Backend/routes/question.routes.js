@@ -13,5 +13,5 @@ router.post("/", createQuestion);
 router.get("/", getQuestions);
 router.get("/slug/:slug", getQuestionBySlug);
 router.get("/slug/:slug/expected", getQuestionExpectedOutput);
-router.post("/:id/submissions", submitQuestion);
+router.post("/:id/submissions", requireAuthentication, submitQuestion);
 export default router;
