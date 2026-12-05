@@ -9,6 +9,7 @@ import type {
 	QuestionListResponse,
 	QuestionResponse,
 	SolveQuestion,
+	SubmissionListResponse,
 	QueryOutcome,
 } from "../types/question";
 
@@ -72,6 +73,10 @@ export const questionApi = {
 			method: "POST",
 			body: JSON.stringify({ submitted_query: submittedQuery }),
 		}),
+
+	/** Submission history for one stored question, newest first. */
+	submissions: (questionId: number) =>
+		apiClient<SubmissionListResponse>(`/api/${questionId}`),
 
 	/** First rows of the stored reference query, run against the practice database. */
 	expectedOutput: (slug: string) =>

@@ -1,0 +1,246 @@
+.app-layout {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	color: var(--text);
+	background: var(--bg);
+	transition:
+		background 0.2s,
+		color 0.2s;
+}
+
+.app-navbar {
+	position: sticky;
+	top: 0;
+	z-index: 40;
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 40px;
+	height: 64px;
+	padding: 0 clamp(20px, 5vw, 64px);
+	border-bottom: 1px solid var(--border);
+	background: var(--panel);
+}
+
+.app-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--text);
+	font-size: 19px;
+	font-weight: 850;
+	letter-spacing: -0.9px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+.app-brand span {
+	color: var(--accent);
+	font-size: 16px;
+}
+
+.app-navbar-links {
+	display: flex;
+	align-self: stretch;
+	gap: 26px;
+	min-width: 0;
+}
+
+.app-navbar-links a {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 700;
+	text-decoration: none;
+	white-space: nowrap;
+	transition: color 0.15s;
+}
+.app-navbar-links a:hover {
+	color: var(--text);
+}
+.app-navbar-links a.active {
+	color: var(--text);
+}
+.app-navbar-links a.active::after {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 3px;
+	border-radius: 3px 3px 0 0;
+	content: "";
+	background: var(--accent);
+}
+
+.app-navbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-left: auto;
+}
+
+.app-user-menu {
+	position: relative;
+}
+.app-user {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 8px 3px 3px;
+	border: 1px solid var(--border);
+	border-radius: 99px;
+	color: var(--muted);
+	background: var(--panel-soft);
+	cursor: pointer;
+	transition:
+		color 0.15s,
+		border-color 0.15s;
+}
+.app-user:hover,
+.app-user[aria-expanded="true"] {
+	color: var(--text);
+	border-color: var(--violet);
+}
+.app-user-avatar {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	color: var(--accent-ink);
+	background: var(--accent);
+	font-size: 10.5px;
+	font-weight: 850;
+	letter-spacing: 0.3px;
+	line-height: 1;
+}
+.app-user-avatar.large {
+	width: 34px;
+	height: 34px;
+	font-size: 12px;
+}
+.app-user-avatar svg {
+	width: 16px;
+	height: 16px;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+}
+.app-user i {
+	font-style: normal;
+	font-size: 11px;
+	line-height: 1;
+}
+.app-user-dropdown {
+	position: absolute;
+	top: calc(100% + 10px);
+	right: 0;
+	z-index: 50;
+	width: 226px;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: 14px;
+	background: var(--panel);
+	box-shadow: var(--shadow);
+}
+.app-user-identity {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	margin-bottom: 5px;
+	padding: 8px 8px 11px;
+	border-bottom: 1px solid var(--border-soft);
+}
+.app-user-identity div {
+	min-width: 0;
+}
+.app-user-identity strong {
+	display: block;
+	overflow: hidden;
+	color: var(--text);
+	font-size: 12.5px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.app-user-identity small {
+	display: block;
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 11px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.app-user-item {
+	display: block;
+	width: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: 9px;
+	color: var(--text);
+	background: transparent;
+	font: 600 12.5px inherit;
+	text-align: left;
+	text-decoration: none;
+	cursor: pointer;
+}
+.app-user-item:hover {
+	background: var(--panel-soft);
+}
+.app-user-item.danger {
+	color: var(--danger);
+}
+.app-user-item:disabled {
+	cursor: progress;
+	opacity: 0.65;
+}
+
+.app-user-error {
+	margin: 4px 0 0;
+	padding: 7px 10px 3px;
+	border-top: 1px solid var(--border-soft);
+	color: var(--danger);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.app-layout-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+/* Pages set min-height: 100vh on their own; inside the shell the navbar
+   already accounts for that height. */
+.app-layout-main > * {
+	flex: 1;
+	min-height: 0;
+}
+/* The solver fills the space under the navbar instead of the whole viewport,
+   and never grows beyond it; its panels scroll internally. */
+.app-layout-main > .solve-page {
+	height: calc(100vh - 64px);
+	max-height: calc(100vh - 64px);
+	overflow: hidden;
+}
+
+@media (max-width: 760px) {
+	.app-navbar {
+		flex-wrap: wrap;
+		gap: 10px 16px;
+		height: auto;
+		padding: 12px 20px;
+	}
+	.app-navbar-links {
+		order: 3;
+		gap: 18px;
+		width: 100%;
+		overflow-x: auto;
+	}
+	.app-navbar-links a {
+		padding-bottom: 8px;
+	}
+	.app-navbar-actions {
+		gap: 8px;
+	}
+}

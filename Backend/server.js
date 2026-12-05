@@ -1,7 +1,13 @@
 import app from "./app.js";
 import { startDailyChallengeScheduler } from "./services/dailyChallenge.scheduler.js";
 
-const port = Number(process.env.PORT ?? 5000);
+// An empty or non-numeric PORT in the environment must not make Express bind
+// an arbitrary ephemeral port, which the frontend proxy cannot reach.
+const configuredPort = Number(process.env.PORT);
+const port =
+	Number.isInteger(configuredPort) && configuredPort > 0
+		? configuredPort
+		: 5000;
 const stopDailyChallengeScheduler = startDailyChallengeScheduler();
 
 const server = app.listen(port, () => {

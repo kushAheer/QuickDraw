@@ -13,7 +13,6 @@ import type {
 	QuestionDifficulty,
 	SchemaTable,
 } from "../types/question";
-import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/questionForm.css";
 
 const DATABASE_IDS: PracticeDatabaseId[] = [1, 2, 3, 4];
@@ -417,18 +416,6 @@ export function CreateQuestionPage() {
 
 	return (
 		<div className="qf-page">
-			<header className="qf-header">
-				<Link className="qf-logo" to="/dashboard">
-					<span>↗</span> quickdraw
-				</Link>
-				<nav className="qf-header-nav" aria-label="Question form navigation">
-					<Link to="/dashboard">Dashboard</Link>
-					<Link to="/solve">Playground</Link>
-				</nav>
-				<span className="qf-header-tag">Question builder</span>
-				<ThemeToggle />
-			</header>
-
 			<main className="qf-main">
 				<div className="qf-intro">
 					<p className="qf-eyebrow">Add to the bank</p>

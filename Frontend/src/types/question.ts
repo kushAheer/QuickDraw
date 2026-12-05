@@ -123,3 +123,37 @@ export type QueryOutcome = {
 		reason?: string | null;
 	};
 };
+
+export type SubmissionStatus =
+	| "PENDING"
+	| "ACCEPTED"
+	| "REJECTED"
+	| "WRONG_ANSWER"
+	| "TIME_LIMIT_EXCEEDED"
+	| "RUNTIME_ERROR"
+	| "COMPILE_ERROR";
+
+export type SubmissionItem = {
+	id: number;
+	user_id: number;
+	question_id: number;
+	submitted_query: string;
+	output: string | null;
+	status: string;
+	duration: number | null;
+	time_taken_ms: number | null;
+	memory_used_kb: number | null;
+	error_message: string | null;
+	submitted_at: string;
+};
+
+export type SubmissionListResponse = {
+	question: {
+		id: number;
+		title: string;
+		slug: string;
+		difficulty: QuestionDifficulty;
+	};
+	submissions: SubmissionItem[];
+};
+

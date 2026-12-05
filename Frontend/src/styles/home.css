@@ -113,26 +113,6 @@
 	color: var(--faint);
 	font-style: normal;
 }
-.logout-button {
-	border: 1px solid var(--border);
-	padding: 7px 12px;
-	border-radius: 99px;
-	color: var(--muted);
-	background: var(--panel-soft);
-	font: 700 11.5px inherit;
-	cursor: pointer;
-	transition:
-		color 0.15s,
-		border-color 0.15s;
-}
-.logout-button:hover:not(:disabled) {
-	color: var(--text);
-	border-color: var(--violet);
-}
-.logout-button:disabled {
-	cursor: progress;
-	opacity: 0.65;
-}
 .home-main {
 	width: min(1280px, calc(100% - 48px));
 	margin: 0 auto;

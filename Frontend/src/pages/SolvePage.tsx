@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { SqlEditor } from "../components/editor/SqlEditor";
 import { questionApi } from "../services/questionApi";
@@ -8,14 +9,45 @@ import type {
 	ExpectedOutputResponse,
 	QueryOutcome,
 	SolveQuestion,
+	SubmissionItem,
 } from "../types/question";
-import { ThemeToggle, useTheme } from "../theme/ThemeContext";
+import { useTheme } from "../theme/ThemeContext";
 import "../styles/solve.css";
 
 type RunState = "idle" | "running" | "success" | "error";
 type ResultTable = { columns: string[]; rows: unknown[][] };
 
 const TABLE_PREVIEW_LIMIT = 5;
+
+// The verdict pill shown against each recorded attempt.
+const SUBMISSION_LABELS: Record<string, string> = {
+	PENDING: "Pending",
+	ACCEPTED: "Accepted",
+	WRONG_ANSWER: "Wrong answer",
+	REJECTED: "Rejected",
+	TIME_LIMIT_EXCEEDED: "Time limit reached",
+	RUNTIME_ERROR: "Runtime error",
+	COMPILE_ERROR: "Compile error",
+};
+
+const SUBMISSION_TONES: Record<string, string> = {
+	PENDING: "pending",
+	ACCEPTED: "accepted",
+	WRONG_ANSWER: "wrong",
+	REJECTED: "wrong",
+	TIME_LIMIT_EXCEEDED: "error",
+	RUNTIME_ERROR: "error",
+	COMPILE_ERROR: "error",
+};
+
+type PanelTab = "question" | "submissions";
+
+const formatSubmittedAt = (value: string) => {
+	if (!value) return "";
+	const date = value.slice(0, 10);
+	const time = value.slice(11, 16);
+	return time ? `${date} · ${time} UTC` : date;
+};
 
 const sampleQuestion: SolveQuestion = {
 	number: "04",
@@ -134,10 +166,41 @@ function toTable(result: unknown): ResultTable {
 	return { columns: [], rows: [] };
 }
 
+const SOLVE_LAYOUT_KEY = "quickdraw-solve-layout";
+
+const readSolveLayout = () => {
+	try {
+		const raw = window.localStorage.getItem(SOLVE_LAYOUT_KEY);
+		if (!raw) return { leftWidth: 520, resultHeight: 280 };
+		const parsed = JSON.parse(raw) as {
+			leftWidth?: unknown;
+			resultHeight?: unknown;
+		};
+		return {
+			leftWidth:
+				typeof parsed.leftWidth === "number" ? parsed.leftWidth : 520,
+			resultHeight:
+				typeof parsed.resultHeight === "number"
+					? parsed.resultHeight
+					: 280,
+		};
+	} catch {
+		return { leftWidth: 520, resultHeight: 280 };
+	}
+};
+
 export function SolvePage() {
 	const navigate = useNavigate();
 	const { slug } = useParams<{ slug?: string }>();
 	const exit = () => navigate(slug ? "/practice" : "/dashboard");
+	const layoutRef = useRef<HTMLElement | null>(null);
+	const workspaceRef = useRef<HTMLElement | null>(null);
+	const [leftWidth, setLeftWidth] = useState(
+		() => readSolveLayout().leftWidth,
+	);
+	const [resultHeight, setResultHeight] = useState(
+		() => readSolveLayout().resultHeight,
+	);
 	const [question, setQuestion] = useState<SolveQuestion>(sampleQuestion);
 	const [loadingQuestion, setLoadingQuestion] = useState(true);
 	const queryEdited = useRef(false);
@@ -162,6 +225,14 @@ export function SolvePage() {
 	const [openTables, setOpenTables] = useState<string[]>([]);
 	// A long catalogue lists the first tables and hides the rest behind a button.
 	const [showAllTables, setShowAllTables] = useState(false);
+	// The left panel switches between the question and its submission history.
+	const [activeTab, setActiveTab] = useState<PanelTab>("question");
+	const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
+	const [submissionsStatus, setSubmissionsStatus] = useState<
+		"loading" | "ready" | "error"
+	>("ready");
+	// Bumped after every answer so the history is read again.
+	const [submissionsVersion, setSubmissionsVersion] = useState(0);
 
 	useEffect(() => {
 		let active = true;
@@ -177,6 +248,73 @@ export function SolvePage() {
 	}, []);
 
 	useEffect(() => {
+		try {
+			window.localStorage.setItem(
+				SOLVE_LAYOUT_KEY,
+				JSON.stringify({ leftWidth, resultHeight }),
+			);
+		} catch {
+			// Ignore storage failures; layout still works in memory.
+		}
+	}, [leftWidth, resultHeight]);
+
+	const beginResizeLeft = (event: React.MouseEvent<HTMLDivElement>) => {
+		event.preventDefault();
+		const startX = event.clientX;
+		const start = leftWidth;
+		const onMove = (moveEvent: MouseEvent) => {
+			const container = layoutRef.current;
+			if (!container) return;
+			const rect = container.getBoundingClientRect();
+			const min = 300;
+			const max = Math.max(min + 1, rect.width - 320);
+			const next = Math.min(
+				max,
+				Math.max(min, start + (moveEvent.clientX - startX)),
+			);
+			setLeftWidth(next);
+		};
+		const onUp = () => {
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onUp);
+			document.body.style.cursor = "";
+			document.body.style.userSelect = "";
+		};
+		document.body.style.cursor = "col-resize";
+		document.body.style.userSelect = "none";
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onUp);
+	};
+
+	const beginResizeResult = (event: React.MouseEvent<HTMLDivElement>) => {
+		event.preventDefault();
+		const startY = event.clientY;
+		const start = resultHeight;
+		const onMove = (moveEvent: MouseEvent) => {
+			const workspace = workspaceRef.current;
+			if (!workspace) return;
+			const rect = workspace.getBoundingClientRect();
+			const min = 120;
+			const max = Math.max(min + 1, rect.height - 220);
+			const next = Math.min(
+				max,
+				Math.max(min, start - (moveEvent.clientY - startY)),
+			);
+			setResultHeight(next);
+		};
+		const onUp = () => {
+			window.removeEventListener("mousemove", onMove);
+			window.removeEventListener("mouseup", onUp);
+			document.body.style.cursor = "";
+			document.body.style.userSelect = "";
+		};
+		document.body.style.cursor = "row-resize";
+		document.body.style.userSelect = "none";
+		window.addEventListener("mousemove", onMove);
+		window.addEventListener("mouseup", onUp);
+	};
+
+	useEffect(() => {
 		let active = true;
 		// A slug in the URL means the practice list sent the learner here for
 		// that question; without one the solver stays a playground.
@@ -184,6 +322,7 @@ export function SolvePage() {
 			? questionApi.getSolveBySlug(slug)
 			: questionApi.latest();
 		queryEdited.current = false;
+		setActiveTab("question");
 		setLoadingQuestion(Boolean(slug));
 		setExpectedStatus("ready");
 		load
@@ -239,6 +378,34 @@ export function SolvePage() {
 		};
 	}, [slug]);
 
+		// The history is read with the question and again after every answer, so the
+		// panel shows the verdict that was just reached.
+		useEffect(() => {
+			const questionId = question.id;
+			if (!questionId || question.sample) {
+				setSubmissions([]);
+				setSubmissionsStatus("ready");
+				return;
+			}
+			let active = true;
+			setSubmissionsStatus("loading");
+			questionApi
+				.submissions(questionId)
+				.then(({ submissions: history }) => {
+					if (!active) return;
+					setSubmissions(Array.isArray(history) ? history : []);
+					setSubmissionsStatus("ready");
+				})
+				.catch(() => {
+					if (!active) return;
+					setSubmissions([]);
+					setSubmissionsStatus("error");
+				});
+			return () => {
+				active = false;
+			};
+		}, [question.id, question.sample, submissionsVersion]);
+
 	const runQuery = async () => {
 		if (runState === "running") return;
 		if (!query.trim()) {
@@ -283,6 +450,8 @@ export function SolvePage() {
 
 	const submitAnswer = async () => {
 		if (isSubmitting) return;
+		// Submitting opens the history panel, where the verdict is recorded.
+		setActiveTab("submissions");
 		if (!question.id || question.sample) {
 			setSubmissionAccepted(false);
 			setSubmissionMessage("Submissions are available for saved questions.");
@@ -324,6 +493,7 @@ export function SolvePage() {
 			);
 		} finally {
 			setIsSubmitting(false);
+			setSubmissionsVersion((version) => version + 1);
 		}
 	};
 
@@ -365,28 +535,26 @@ export function SolvePage() {
 					: "Not run";
 
 	return (
-		<div className="solve-page" data-theme={theme}>
+		<div
+			className="solve-page"
+			data-theme={theme}
+			style={
+				{
+					"--solve-left-width": `${leftWidth}px`,
+					"--solve-result-height": `${resultHeight}px`,
+				} as CSSProperties
+			}
+		>
 			<header className="solve-header">
 				<div className="solve-header-main">
 					<button
 						type="button"
 						className="solve-back"
 						onClick={exit}
-						aria-label="Back to dashboard"
+						aria-label="Back"
 					>
 						←
 					</button>
-					<a
-						className="solve-logo"
-						href="#top"
-						onClick={(event) => {
-							event.preventDefault();
-							exit();
-						}}
-					>
-						<i aria-hidden="true">↗</i> quickdraw
-					</a>
-					<span className="solve-divider" aria-hidden="true" />
 					<p className="solve-crumb">
 						<span>Practice</span> / {question.topic} /{" "}
 						<b>{question.title}</b>
@@ -394,245 +562,360 @@ export function SolvePage() {
 				</div>
 				<div className="solve-header-actions">
 					<span className="solve-streak">♨ {currentStreak === null ? "Streak" : `${currentStreak} day streak`}</span>
-					<ThemeToggle />
-					<span className="solve-avatar" aria-hidden="true">
-						AS
-					</span>
 				</div>
 			</header>
 
-			<main className="solve-layout">
+			<main className="solve-layout" ref={layoutRef}>
 				<section
 					className="question-panel"
-					aria-labelledby="question-title"
+					aria-label="Question panel"
 					aria-busy={loadingQuestion}
 				>
-					<div className="question-meta">
-						<span className="question-number">
-							{question.number}
-						</span>
-						{question.sample && (
-							<span
-								className="sample-chip"
-								title="No question has been created yet, so this sample is shown"
-							>
-								Sample
-							</span>
-						)}
-						<span
-							className={`solve-pill ${question.difficulty.toLowerCase()}`}
+					<div
+						className="solve-tabs"
+						role="tablist"
+						aria-label="Question and submissions"
+					>
+						<button
+							type="button"
+							role="tab"
+							id="tab-question"
+							aria-controls="panel-question"
+							aria-selected={activeTab === "question"}
+							className={`solve-tab${activeTab === "question" ? " active" : ""}`}
+							onClick={() => setActiveTab("question")}
 						>
-							{question.difficulty}
-						</span>
-						<span className="question-topic">{question.topic}</span>
-						{question.minutes !== undefined && (
-							<span className="question-time">
-								◷ {question.minutes} min
-							</span>
-						)}
+							Question
+						</button>
+						<button
+							type="button"
+							role="tab"
+							id="tab-submissions"
+							aria-controls="panel-submissions"
+							aria-selected={activeTab === "submissions"}
+							className={`solve-tab${activeTab === "submissions" ? " active" : ""}`}
+							onClick={() => setActiveTab("submissions")}
+						>
+							Submissions
+							{submissions.length > 0 && <em>{submissions.length}</em>}
+						</button>
 					</div>
-					<h1 id="question-title">{question.title}</h1>
-					<p className="question-description">
-						{question.description}
-					</p>
-
-					<div className="question-block">
-						<div className="block-heading">
-							<h2>
-								Tables in <code>{question.database}</code>
-							</h2>
-							<span>Read-only</span>
-						</div>
-						<div className="schema-grid">
-							{question.tables.length === 0 && (
-								<p className="schema-empty">
-									No table reference is available for this
-									database yet.
-								</p>
-							)}
-							{visibleTables.map((table) => {
-								const tableOpen = openTables.includes(table.name);
-								return (
-									<article
-										className={
-											tableOpen
-												? "schema-table open"
-												: "schema-table"
-										}
-										key={table.name}
+					<div className="question-panel-scroll">
+						<div
+							id="panel-question"
+							role="tabpanel"
+							aria-labelledby="tab-question"
+							hidden={activeTab !== "question"}
+							className="question-tab-panel"
+						>
+							<div className="question-meta">
+								<span className="question-number">
+									{question.number}
+								</span>
+								{question.sample && (
+									<span
+										className="sample-chip"
+										title="No question has been created yet, so this sample is shown"
 									>
-										<header>
-											<button
-												type="button"
-												className="schema-toggle"
-												onClick={() => toggleTable(table.name)}
-												aria-expanded={tableOpen}
-												title={`${tableOpen ? "Hide" : "Show"} ${table.name} columns`}
-											>
-												<i aria-hidden="true">▸</i>
-												<b>{table.name}</b>
-												<span className="schema-count">
-													{table.columns.length}{" "}
-													{table.columns.length === 1
-														? "column"
-														: "columns"}
-												</span>
-												{table.rows && <span>{table.rows}</span>}
-											</button>
-										</header>
-										{tableOpen && (
-											<ul>
-												{table.columns.map((column) => (
-													<li key={column.name}>
-														<code>{column.name}</code>
-														<span>{column.type}</span>
-														{column.key && (
-															<em className={column.key}>
-																{column.key}
-															</em>
-														)}
-													</li>
-												))}
-											</ul>
-										)}
-									</article>
-								);
-							})}
-							{question.tables.length > TABLE_PREVIEW_LIMIT && (
-								<button
-									type="button"
-									className="schema-more"
-									onClick={() => setShowAllTables((shown) => !shown)}
-									aria-expanded={showAllTables}
+										Sample
+									</span>
+								)}
+								<span
+									className={`solve-pill ${question.difficulty.toLowerCase()}`}
 								>
-									{showAllTables
-										? "Show fewer tables"
-										: `Show ${hiddenTableCount} more tables`}
-								</button>
-							)}
-						</div>
-					</div>
-
-					<div className="question-block">
-						<div className="block-heading">
-							<h2>Expected output</h2>
-							<span>
-								{expectedStatus === "loading"
-									? "Running the reference query…"
-									: expectedStatus === "error"
-										? "Reference query unavailable"
-										: `${question.expected.rows.length} ${
-												question.expected.rows.length === 1
-													? "row"
-													: "rows"
-											} · ${question.expected.note}`}
-							</span>
-						</div>
-
-						{expectedStatus === "loading" && (
-							<p className="schema-empty">
-								Running the reference query against{" "}
-								{question.database}…
+									{question.difficulty}
+								</span>
+								<span className="question-topic">{question.topic}</span>
+								{question.minutes !== undefined && (
+									<span className="question-time">
+										◷ {question.minutes} min
+									</span>
+								)}
+							</div>
+							<h1 id="question-title">{question.title}</h1>
+							<p className="question-description">
+								{question.description}
 							</p>
-						)}
 
-						{expectedStatus === "error" && (
-							<p className="schema-empty">
-								The reference query could not be run, so the expected
-								rows are unavailable right now.
-							</p>
-						)}
-
-						{expectedStatus === "ready" &&
-							(question.expected.columns.length === 0 ? (
-								<p className="schema-empty">
-									This question has no expected columns yet.
-								</p>
-							) : (
-								<div className="table-scroll">
-									<table className="data-table expected-table">
-										<thead>
-											<tr>
-												{question.expected.columns.map(
-													(column) => (
-														<th key={column}>
-															{column}
-														</th>
-													),
+							<div className="question-block">
+								<div className="block-heading">
+									<h2>
+										Tables in <code>{question.database}</code>
+									</h2>
+									<span>Read-only</span>
+								</div>
+								<div className="schema-grid">
+									{question.tables.length === 0 && (
+										<p className="schema-empty">
+											No table reference is available for this
+											database yet.
+										</p>
+									)}
+									{visibleTables.map((table) => {
+										const tableOpen = openTables.includes(table.name);
+										return (
+											<article
+												className={
+													tableOpen
+														? "schema-table open"
+														: "schema-table"
+												}
+												key={table.name}
+											>
+												<header>
+													<button
+														type="button"
+														className="schema-toggle"
+														onClick={() => toggleTable(table.name)}
+														aria-expanded={tableOpen}
+														title={`${tableOpen ? "Hide" : "Show"} ${table.name} columns`}
+													>
+														<i aria-hidden="true">▸</i>
+														<b>{table.name}</b>
+														<span className="schema-count">
+															{table.columns.length}{" "}
+															{table.columns.length === 1
+																? "column"
+																: "columns"}
+														</span>
+														{table.rows && <span>{table.rows}</span>}
+													</button>
+												</header>
+												{tableOpen && (
+													<ul>
+														{table.columns.map((column) => (
+															<li key={column.name}>
+																<code>{column.name}</code>
+																<span>{column.type}</span>
+																{column.key && (
+																	<em className={column.key}>
+																		{column.key}
+																	</em>
+																)}
+															</li>
+														))}
+													</ul>
 												)}
-											</tr>
-										</thead>
-										<tbody>
-											{question.expected.rows.map(
-												(row, rowIndex) => (
-													<tr key={rowIndex}>
-														{row.map(
-															(cell, cellIndex) => (
-																<td
-																	key={
-																		cellIndex
-																	}
-																	className={
-																		cell ===
-																		null ||
-																		cell ===
-																			undefined
-																			? "null-cell"
-																			: undefined
-																	}
-																>
-																	{formatCell(
-																		cell,
-																	)}
-																</td>
+											</article>
+										);
+									})}
+									{question.tables.length > TABLE_PREVIEW_LIMIT && (
+										<button
+											type="button"
+											className="schema-more"
+											onClick={() => setShowAllTables((shown) => !shown)}
+											aria-expanded={showAllTables}
+										>
+											{showAllTables
+												? "Show fewer tables"
+												: `Show ${hiddenTableCount} more tables`}
+										</button>
+									)}
+								</div>
+							</div>
+
+							<div className="question-block">
+								<div className="block-heading">
+									<h2>Expected output</h2>
+									<span>
+										{expectedStatus === "loading"
+											? "Running the reference query…"
+											: expectedStatus === "error"
+												? "Reference query unavailable"
+												: `${question.expected.rows.length} ${
+														question.expected.rows.length === 1
+															? "row"
+															: "rows"
+													} · ${question.expected.note}`}
+									</span>
+								</div>
+
+								{expectedStatus === "loading" && (
+									<p className="schema-empty">
+										Running the reference query against{" "}
+										{question.database}…
+									</p>
+								)}
+
+								{expectedStatus === "error" && (
+									<p className="schema-empty">
+										The reference query could not be run, so the expected
+										rows are unavailable right now.
+									</p>
+								)}
+
+								{expectedStatus === "ready" &&
+									(question.expected.columns.length === 0 ? (
+										<p className="schema-empty">
+											This question has no expected columns yet.
+										</p>
+									) : (
+										<div className="table-scroll">
+											<table className="data-table expected-table">
+												<thead>
+													<tr>
+														{question.expected.columns.map(
+															(column) => (
+																<th key={column}>
+																	{column}
+																</th>
 															),
 														)}
 													</tr>
-												),
-											)}
-										</tbody>
-									</table>
-								</div>
-							))}
-					</div>
+												</thead>
+												<tbody>
+													{question.expected.rows.map(
+														(row, rowIndex) => (
+															<tr key={rowIndex}>
+																{row.map(
+																	(cell, cellIndex) => (
+																		<td
+																			key={
+																				cellIndex
+																			}
+																			className={
+																				cell ===
+																				null ||
+																				cell ===
+																					undefined
+																					? "null-cell"
+																					: undefined
+																			}
+																		>
+																			{formatCell(
+																				cell,
+																			)}
+																		</td>
+																	),
+																)}
+															</tr>
+														),
+													)}
+												</tbody>
+											</table>
+										</div>
+									))}
+							</div>
 
-					<div className="question-block">
-						<div className="block-heading">
-							<h2>Hints</h2>
-							<span>
-								{revealedHints.length} of {question.hints.length}{" "}
-								revealed
-							</span>
+							<div className="question-block">
+								<div className="block-heading">
+									<h2>Hints</h2>
+									<span>
+										{revealedHints.length} of {question.hints.length}{" "}
+										revealed
+									</span>
+								</div>
+								<div className="hint-list">
+									{question.hints.map((hint, index) => {
+										const isOpen = revealedHints.includes(index);
+										return (
+											<article
+												className={
+													isOpen ? "hint open" : "hint"
+												}
+												key={hint}
+											>
+												<button
+													type="button"
+													onClick={() => toggleHint(index)}
+													aria-expanded={isOpen}
+												>
+													<span>Hint {index + 1}</span>
+													<em>
+														{isOpen ? "Hide" : "Reveal"}
+													</em>
+												</button>
+												{isOpen && <p>{hint}</p>}
+											</article>
+										);
+									})}
+								</div>
+							</div>
 						</div>
-						<div className="hint-list">
-							{question.hints.map((hint, index) => {
-								const isOpen = revealedHints.includes(index);
-								return (
-									<article
-										className={
-											isOpen ? "hint open" : "hint"
-										}
-										key={hint}
-									>
-										<button
-											type="button"
-											onClick={() => toggleHint(index)}
-											aria-expanded={isOpen}
-										>
-											<span>Hint {index + 1}</span>
-											<em>
-												{isOpen ? "Hide" : "Reveal"}
-											</em>
-										</button>
-										{isOpen && <p>{hint}</p>}
-									</article>
-								);
-							})}
+						<div
+							id="panel-submissions"
+							role="tabpanel"
+							aria-labelledby="tab-submissions"
+							hidden={activeTab !== "submissions"}
+							className="question-tab-panel"
+						>
+							<div className="block-heading">
+								<h2>Your submissions</h2>
+								<span>
+									{submissionsStatus === "loading"
+										? "Loading…"
+										: `${submissions.length} ${submissions.length === 1 ? "attempt" : "attempts"}`}
+								</span>
+							</div>
+							{!question.id || question.sample ? (
+								<p className="schema-empty">
+									Submission history is kept for saved questions, so the built-in
+									sample has none.
+								</p>
+							) : submissionsStatus === "loading" ? (
+								<p className="schema-empty">Loading your attempts…</p>
+							) : submissionsStatus === "error" ? (
+								<p className="schema-empty">
+									Your submission history could not be loaded. Sign in again and
+									retry.
+								</p>
+							) : submissions.length === 0 ? (
+								<p className="schema-empty">
+									No attempts yet. Submit an answer and it shows up here.
+								</p>
+							) : (
+								<ol className="submission-list">
+									{submissions.map((submission) => (
+										<li className="submission-item" key={submission.id}>
+											<div className="submission-head">
+												<span
+													className={`submission-status ${
+														SUBMISSION_TONES[submission.status] ??
+														"neutral"
+													}`}
+												>
+													{SUBMISSION_LABELS[submission.status] ??
+														submission.status}
+												</span>
+												<span className="submission-time">
+													{formatSubmittedAt(submission.submitted_at)}
+												</span>
+											</div>
+											<pre className="submission-query">
+												{submission.submitted_query}
+											</pre>
+											{typeof submission.time_taken_ms === "number" && (
+												<p className="submission-meta">
+													{submission.time_taken_ms} ms
+												</p>
+											)}
+											{submission.error_message && (
+												<p className="submission-note">
+													{submission.error_message}
+												</p>
+											)}
+										</li>
+									))}
+								</ol>
+							)}
 						</div>
 					</div>
 				</section>
 
-				<section className="workspace" aria-label="Query workspace">
+				<div
+					className="solve-splitter solve-splitter-vertical"
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize question and workspace panels"
+					tabIndex={0}
+					onMouseDown={beginResizeLeft}
+				/>
+
+				<section
+					className="workspace"
+					ref={workspaceRef}
+					aria-label="Query workspace"
+				>
 					<div className="editor-card">
 						<div className="editor-toolbar">
 							<span className="editor-tab">query.sql</span>
@@ -692,6 +975,15 @@ export function SolvePage() {
 							</p>
 						)}
 					</div>
+
+					<div
+						className="solve-splitter solve-splitter-horizontal"
+						role="separator"
+						aria-orientation="horizontal"
+						aria-label="Resize editor and result panels"
+						tabIndex={0}
+						onMouseDown={beginResizeResult}
+					/>
 
 					<div className="result-card" aria-live="polite">
 						<div className="result-header">

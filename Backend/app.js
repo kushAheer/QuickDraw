@@ -7,6 +7,7 @@ import questionRoutes from "./routes/question.routes.js";
 import practiceQuestionRoutes from "./routes/practice_question.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import streakRoutes from "./routes/streak.routes.js";
+import submissionRoutes from "./routes/submission.routes.js";
 
 dotenv.config();
 
@@ -25,6 +26,8 @@ app.use("/api/streaks", streakRoutes);
 app.use("/api/sql", sqlEngineRoutes);
 app.use("/api/questions", questionRoutes);
 app.use("/api", practiceQuestionRoutes);
+// Mounted last: its "/:questionId" route must not shadow the specific routers above.
+app.use("/api", submissionRoutes);
 
 app.get("/", async (req, res) => {
 	res.send("Hello World!");

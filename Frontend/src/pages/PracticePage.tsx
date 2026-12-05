@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { PRACTICE_DATABASES } from "../data/practiceSchemas";
 import { questionApi } from "../services/questionApi";
 import type { QuestionListItem } from "../types/question";
-import { ThemeToggle } from "../theme/ThemeContext";
 import "../styles/practice.css";
 
 const DIFFICULTY_LABELS: Record<string, string> = {
@@ -63,20 +62,6 @@ export function PracticePage() {
 
 	return (
 		<div className="practice-page">
-			<header className="practice-header">
-				<Link className="practice-logo" to="/dashboard">
-					<span>↗</span> quickdraw
-				</Link>
-				<nav className="practice-nav" aria-label="Practice navigation">
-					<Link to="/dashboard">Dashboard</Link>
-					<Link className="active" to="/practice">
-						Practice
-					</Link>
-					<Link to="/questions/new">Create question</Link>
-				</nav>
-				<ThemeToggle />
-			</header>
-
 			<main className="practice-main">
 				<section className="practice-intro">
 					<div>

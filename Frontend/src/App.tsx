@@ -1,8 +1,10 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { AppLayout } from "./components/layout/AppLayout";
 import { LandingPage } from "./pages/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
 import { HomePage } from "./pages/HomePage";
 import { PracticePage } from "./pages/PracticePage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { SolvePage } from "./pages/SolvePage";
 import { CreateQuestionPage } from "./pages/CreateQuestionPage";
 
@@ -28,11 +30,14 @@ export default function App() {
 			<Route path="/" element={<LandingRoute />} />
 			<Route path="/login" element={<AuthPage />} />
 			<Route path="/register" element={<AuthPage />} />
-			<Route path="/dashboard" element={<DashboardRoute />} />
-			<Route path="/practice" element={<PracticePage />} />
-			<Route path="/solve" element={<SolvePage />} />
-			<Route path="/solve/:slug" element={<SolvePage />} />
-			<Route path="/questions/new" element={<CreateQuestionPage />} />
+			<Route element={<AppLayout />}>
+				<Route path="/dashboard" element={<DashboardRoute />} />
+				<Route path="/practice" element={<PracticePage />} />
+				<Route path="/profile" element={<ProfilePage />} />
+				<Route path="/questions/new" element={<CreateQuestionPage />} />
+				<Route path="/solve" element={<SolvePage />} />
+				<Route path="/solve/:slug" element={<SolvePage />} />
+			</Route>
 			<Route path="*" element={<Navigate to="/" replace />} />
 		</Routes>
 	);

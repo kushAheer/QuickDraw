@@ -10,6 +10,7 @@
     "test": "node --test",
     "start": "nodemon server.js",
     "seed:practice": "node practice_databases/hospital/seed.js && node practice_databases/ecommerce/seed.js",
+    "seed:questions": "node prisma/seed.js",
     "seed:hospital": "node practice_databases/hospital/seed.js",
     "seed:ecommerce": "node practice_databases/ecommerce/seed.js"
   },
